@@ -77,6 +77,7 @@ import {
 } from '../sim/unlocks.js';
 import {
   applyDomTranslations,
+  getLang,
   onLangChange,
   t,
   tBranch,
@@ -130,6 +131,12 @@ let lastGuideModalKey = '';
 let lastGuideToastKey = '';
 let lastManualKey = '';
 let lastUnlockBannerKey = '';
+let lastHoverTooltipKey = '';
+let cachedTooltipW = 220;
+let cachedTooltipH = 120;
+let lastTooltipPosX = -1;
+let lastTooltipPosY = -1;
+let tooltipVisible = false;
 
 const MANUAL_TABS = [
   { id: 'ammo', label: 'Ammo & Barrels' },
@@ -430,6 +437,8 @@ export function initHud(getState, actions) {
     btnScramTop: document.getElementById('btn-scram-top'),
     importFileInput: document.getElementById('import-file-input'),
     btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+    viewport: document.getElementById('viewport'),
+    hoverTooltip: document.getElementById('hover-tooltip'),
     rightDrawer: document.getElementById('right-drawer'),
     drawerTabs: document.getElementById('drawer-tabs'),
     drawerBody: document.getElementById('drawer-tab-body'),
@@ -471,6 +480,7 @@ export function initHud(getState, actions) {
     lastGuideToastKey = '';
     lastManualKey = '';
     lastUnlockBannerKey = '';
+    lastHoverTooltipKey = '';
     buildStaticBars();
     buildManualTabs();
     els.btnToggleDrawer.textContent = st.meta.drawerOpen ? t('vp.drawerOpen', 'DRAWER ▸') : t('vp.drawerClosed', '◂ DRAWER');
@@ -724,7 +734,7 @@ export function updateHud(state) {
 
   const cursor = state.meta.hoveredTile || state.meta.selectedTile;
   const perf = getRenderPerfStats();
-  if (cursor) {
+  if (els.vpCursorBadge && cursor) {
     const tile = getTile(state.world, cursor.x, cursor.y, cursor.z);
     els.vpCursorBadge.textContent = `${t('vp.tileLabel', 'TILE')}: (${cursor.x},${cursor.y},Z${cursor.z}) | ${t('vp.secLabel', 'SEC')}: ${tile ? tile.sector : '—'} | ${t('vp.elevLabel', 'ELEV')}: ${tile ? tile.elevation : 0} | ${t('vp.zoomLabel', 'ZOOM')}: ${Math.round(state.camera.zoom * 100)}% | ${perf.fps}fps (${perf.avgDrawMs.toFixed(1)}ms)`;
   }
@@ -752,6 +762,168 @@ export function updateHud(state) {
     renderActiveTab(state, false);
   } else if (state.meta.activeDrawerTab === 'market') {
     drawMarketChart(state);
+  }
+}
+
+const ITEM_EN_LABELS = {
+  iron_ore: 'Iron Ore',
+  copper_ore: 'Copper Ore',
+  iron_ingot: 'Iron Ingot',
+  copper_ingot: 'Copper Ingot'
+};
+
+function formatItemName(itemId) {
+  if (!itemId) return '—';
+  const ammo = AMMO_TYPES.find((a) => a.id === itemId);
+  if (ammo) return td('ammo', ammo.id, 'label', ammo.label);
+  return t(`ht.item.${itemId}`, ITEM_EN_LABELS[itemId] || itemId);
+}
+
+function resolveStructureStatus(state, struct, tower, assignedEmp) {
+  const sec = state.power?.sectors?.[struct.powerSectorId];
+  const biosSec = Math.max(struct.meta?.biosRebootTimer || 0, tower?.biosRebootTimer || 0);
+  if (tower?.melted) return { label: t('ht.status.melted', 'MELTED'), cls: 'st-crit' };
+  if (sec?.breakerTripped) return { label: t('ht.status.breakerOpen', 'BREAKER OPEN'), cls: 'st-crit' };
+  if (biosSec > 0) return { label: `${t('ht.status.biosReboot', 'BIOS REBOOT')} ${Math.ceil(biosSec)}s`, cls: 'st-warn' };
+  if (struct.type === 'diesel_gen' && (struct.meta?.fuelCount ?? 0) <= 0) return { label: t('ht.status.noFuel', 'NO FUEL'), cls: 'st-warn' };
+  if (tower?.jammed) return { label: t('ht.status.jammed', 'JAMMED'), cls: 'st-warn' };
+  if (tower?.operatorMods?.strikeShutdown || (state.staff?.strikeActive && assignedEmp?.onStrike)) {
+    return { label: t('ht.status.strike', 'STRIKE'), cls: 'st-warn' };
+  }
+  if (!struct.active || (struct.type === 'wind_turbine' && struct.meta?.bladesSheared) || (struct.type === 'nuclear_reactor' && state.power?.reactor?.scrammed)) {
+    return { label: t('ht.status.offline', 'OFFLINE'), cls: 'st-offline' };
+  }
+  return { label: t('ht.status.online', 'ONLINE'), cls: 'st-online' };
+}
+
+export function hideHoverTooltip() {
+  if (!tooltipVisible || !els.hoverTooltip) return;
+  tooltipVisible = false;
+  lastHoverTooltipKey = '';
+  els.hoverTooltip.classList.add('hidden');
+}
+
+export function updateHoverTooltip(state, screenX, screenY, viewW, viewH, hideNow = false) {
+  const el = els.hoverTooltip;
+  if (!el) return;
+  const ref = state.meta.hoveredTile;
+  if (hideNow || !ref) {
+    hideHoverTooltip();
+    return;
+  }
+  const tile = getTile(state.world, ref.x, ref.y, ref.z);
+  if (!tile || !tile.structureId) {
+    hideHoverTooltip();
+    return;
+  }
+  const s = state.structures.find((item) => item.id === tile.structureId);
+  if (!s) {
+    hideHoverTooltip();
+    return;
+  }
+
+  const tower = state.towers.find((tw) => tw.structureId === s.id) || null;
+  const assignedEmp = state.staff?.roster?.find((e) => e.assignedStructureId === s.id) || null;
+  const st = resolveStructureStatus(state, s, tower, assignedEmp);
+
+  const outKw = s.type === 'nuclear_reactor' && state.power?.reactor?.built
+    ? Number(state.power.reactor.outputKw || 0)
+    : Number(s.powerOutputKw || 0);
+  const drawKw = tower ? Number(tower.powerDrawKw || s.powerDrawKw || 0) : Number(s.powerDrawKw || 0);
+  const pwrText = outKw > 0 ? `+${outKw.toFixed(1)} kW` : drawKw > 0 ? `-${drawKw.toFixed(1)} kW` : '0 kW';
+  const voltPct = Math.round((s.voltage ?? 0) * 100);
+  const noiseDb = Math.round(s.noiseDb ?? 0);
+  const loadT = Number(s.loadTons ?? 0).toFixed(1);
+  const hpCur = Math.round(s.hp ?? 0);
+  const hpMax = Math.round(s.maxHp ?? 0);
+  const displayName = s.label || td('buildings', s.type, 'label', BUILDINGS[s.type]?.label || s.type);
+
+  const ctxRows = [];
+  if (tower) {
+    const barrelId = tower.parts?.barrel || 'smoothbore';
+    const barrelDef = TOWER_PARTS.barrels.find((b) => b.id === barrelId);
+    const barrelName = barrelDef ? td('parts', barrelId, 'label', barrelDef.label) : barrelId;
+    const ammoName = formatItemName(s.hopperAmmo);
+    ctxRows.push([t('ht.barrel', 'Barrel'), barrelName]);
+    ctxRows.push([t('ht.ammo', 'Ammo'), ammoName]);
+    ctxRows.push([t('ht.hopper', 'Hopper'), `${s.hopperCount || 0}/${s.hopperMax || 0}`]);
+    ctxRows.push([t('ht.temp', 'Temp'), `${Math.round(tower.tempC ?? s.tempC ?? 0)}°C`]);
+    ctxRows.push([t('ht.durability', 'Durability'), `${Math.round(tower.durability ?? 100)}%`]);
+    ctxRows.push([t('ht.operator', 'Operator'), assignedEmp ? assignedEmp.name : t('ht.unassigned', 'Unassigned')]);
+  } else if (s.type === 'extractor' || s.type === 'smelter' || s.type === 'ammo_press') {
+    const recipeId = s.type === 'ammo_press'
+      ? (s.meta?.recipe || 'fmj')
+      : s.type === 'extractor'
+        ? (s.meta?.outputItem || 'iron_ore')
+        : (s.meta?.inputItem === 'copper_ore' ? 'copper_ingot' : 'iron_ingot');
+    ctxRows.push([t('ht.recipe', 'Recipe'), formatItemName(recipeId)]);
+    ctxRows.push([t('ht.buffers', 'In / Out'), `${s.meta?.inputBuffer || 0} / ${s.meta?.outputBuffer || 0}`]);
+  } else if (s.type === 'diesel_gen') {
+    ctxRows.push([t('ht.fuel', 'Fuel'), `${Math.round(s.meta?.fuelCount ?? 0)}`]);
+  } else if (s.type === 'solar_array') {
+    ctxRows.push([t('ht.dust', 'Dust'), `${Math.round((s.meta?.dust ?? 0) * 100)}%`]);
+  } else if (s.type === 'wind_turbine') {
+    ctxRows.push([
+      t('ht.blades', 'Blades'),
+      s.meta?.bladesSheared ? t('ht.bladesSheared', 'SHEARED') : t('ht.bladesOk', 'OK')
+    ]);
+  } else if (s.type === 'nuclear_reactor') {
+    const r = state.power?.reactor;
+    ctxRows.push([t('ht.coreTemp', 'Core Temp'), `${Math.round(r?.coreTempC ?? s.tempC ?? 0)}°C`]);
+    ctxRows.push([t('ht.xenon', 'Xenon'), `${Math.round(r?.xenonPoison ?? 0)}%`]);
+    ctxRows.push([
+      t('ht.scram', 'SCRAM'),
+      r?.scrammed ? t('ht.scramActive', 'SCRAMMED') : t('ht.scramNormal', 'NORMAL')
+    ]);
+  }
+
+  const contentKey = `${getLang()}|${s.id}|${st.label}|${st.cls}|${hpCur}/${hpMax}|${pwrText}|${voltPct}|${noiseDb}|${loadT}|${ctxRows.map((r) => r[1]).join('|')}`;
+  if (contentKey !== lastHoverTooltipKey) {
+    lastHoverTooltipKey = contentKey;
+    el.className = `hover-tooltip ${st.cls}`;
+    const coreRows = [
+      [t('ht.hp', 'HP'), `${hpCur}/${hpMax}`],
+      [t('ht.power', 'Power'), pwrText],
+      [t('ht.voltage', 'Voltage'), `${voltPct}%`],
+      [t('ht.noise', 'Noise'), `${noiseDb} dB`],
+      [t('ht.load', 'Load'), `${loadT} t`]
+    ];
+    el.innerHTML = `
+      <div class="ht-head">
+        <div style="min-width:0">
+          <div class="ht-title">${esc(displayName)}</div>
+          <div class="ht-sub">${esc(t('ht.sectorPhase', 'Sec {sector} · Φ{phase}', { sector: s.sector || '—', phase: s.powerPhase || 'A' }))}</div>
+        </div>
+        <span class="ht-badge ${st.cls}">${esc(st.label)}</span>
+      </div>
+      <div class="ht-grid">
+        ${coreRows.map(([k, v]) => `<span class="ht-k">${esc(k)}</span><span class="ht-v">${esc(v)}</span>`).join('')}
+      </div>
+      ${ctxRows.length ? `<div class="ht-grid ht-ctx">${ctxRows.map(([k, v]) => `<span class="ht-k">${esc(k)}</span><span class="ht-v">${esc(v)}</span>`).join('')}</div>` : ''}`;
+    cachedTooltipW = el.offsetWidth || 220;
+    cachedTooltipH = el.offsetHeight || 120;
+  }
+
+  if (!tooltipVisible) {
+    tooltipVisible = true;
+    el.classList.remove('hidden');
+  }
+
+  const maxW = viewW > 0 ? viewW : (els.viewport?.clientWidth || 800);
+  const maxH = viewH > 0 ? viewH : (els.viewport?.clientHeight || 600);
+  const pad = 6;
+  const offset = 16;
+  let tx = screenX + offset;
+  let ty = screenY + offset;
+  if (tx + cachedTooltipW + pad > maxW) tx = screenX - cachedTooltipW - offset;
+  if (ty + cachedTooltipH + pad > maxH) ty = screenY - cachedTooltipH - offset;
+  tx = Math.round(Math.max(pad, Math.min(maxW - cachedTooltipW - pad, tx)));
+  ty = Math.round(Math.max(pad, Math.min(maxH - cachedTooltipH - pad, ty)));
+
+  if (tx !== lastTooltipPosX || ty !== lastTooltipPosY) {
+    lastTooltipPosX = tx;
+    lastTooltipPosY = ty;
+    el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   }
 }
 

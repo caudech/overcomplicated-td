@@ -93,12 +93,14 @@ import { invalidateTerrainCache } from './render/sprites.js';
 import {
   closeFieldManual,
   cycleDrawerTab,
+  hideHoverTooltip,
   initHud,
   isFieldManualOpen,
   openFieldManual,
   setDrawerTab,
   syncHud,
   toggleFieldManual,
+  updateHoverTooltip,
   updateHud
 } from './ui/hud.js';
 import {
@@ -871,6 +873,9 @@ let dragStartX = 0;
 let dragStartY = 0;
 let camStartX = 0;
 let camStartY = 0;
+let pointerInCanvas = false;
+let pointerScreenX = 0;
+let pointerScreenY = 0;
 
 window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 window.addEventListener('keydown', () => unlockAudio(), { once: true });
@@ -887,6 +892,9 @@ canvas.addEventListener('pointermove', (e) => {
   const rect = canvas.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
+  pointerInCanvas = true;
+  pointerScreenX = sx;
+  pointerScreenY = sy;
   if (isDragging) {
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
@@ -894,16 +902,37 @@ canvas.addEventListener('pointermove', (e) => {
     if (dragMoved) {
       state.camera.x = camStartX - dx / state.camera.zoom;
       state.camera.y = camStartY - dy / state.camera.zoom;
+      state.meta.hoveredTile = null;
+      hideHoverTooltip();
     }
   } else {
     state.meta.hoveredTile = screenToWorld(sx, sy, state.meta.activeZ, state.world, state.camera, viewW, viewH);
+    updateHoverTooltip(state, sx, sy, viewW, viewH, false);
   }
+});
+
+canvas.addEventListener('pointerleave', () => {
+  pointerInCanvas = false;
+  if (!isDragging) {
+    state.meta.hoveredTile = null;
+    hideHoverTooltip();
+  }
+});
+
+canvas.addEventListener('pointercancel', () => {
+  isDragging = false;
+  dragMoved = false;
+  pointerInCanvas = false;
+  state.meta.hoveredTile = null;
+  hideHoverTooltip();
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (!isDragging) return;
+  const wasDrag = dragMoved;
   isDragging = false;
-  if (!dragMoved && e.button === 0) {
+  dragMoved = false;
+  if (!wasDrag && e.button === 0) {
     const rect = canvas.getBoundingClientRect();
     const picked = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, state.meta.activeZ, state.world, state.camera, viewW, viewH);
     if (picked) {
@@ -912,6 +941,14 @@ canvas.addEventListener('pointerup', (e) => {
       syncHud(state);
       updateHud(state);
     }
+  } else if (pointerInCanvas) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    pointerScreenX = sx;
+    pointerScreenY = sy;
+    state.meta.hoveredTile = screenToWorld(sx, sy, state.meta.activeZ, state.world, state.camera, viewW, viewH);
+    updateHoverTooltip(state, sx, sy, viewW, viewH, false);
   }
 });
 
@@ -1018,7 +1055,13 @@ function frame(nowMs) {
   lastAudioEventId = processAudioEvents(state, lastAudioEventId);
   processGuideEvents(state, realDt);
   stepAudio(state, realDt);
+  const isPanKey = keysDown.has('w') || keysDown.has('arrowup') || keysDown.has('s') || keysDown.has('arrowdown') || keysDown.has('a') || keysDown.has('arrowleft') || keysDown.has('d') || keysDown.has('arrowright');
   renderWorld(ctx, state, viewW, viewH, animTime);
+  if (pointerInCanvas && !isPanKey && !(isDragging && dragMoved)) {
+    updateHoverTooltip(state, pointerScreenX, pointerScreenY, viewW, viewH, false);
+  } else {
+    hideHoverTooltip();
+  }
 
   uiTimer += realDt;
   if (uiTimer >= 0.1) {

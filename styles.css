@@ -617,3 +617,271 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--text-dim);
   cursor: pointer;
 }
+
+/* Incident Memo & Field Manual System */
+.drawer-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-warn {
+  border: 1px solid var(--amber);
+  background: rgba(250, 204, 21, 0.08);
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.35;
+  padding: 5px 6px;
+  border-radius: 2px;
+}
+.inline-warn strong { color: #fef08a; }
+
+.tab-manual-intro {
+  font-size: 9px;
+  color: var(--text-dim);
+  background: rgba(14, 20, 29, 0.85);
+  border-left: 2px solid var(--cyan);
+  padding: 4px 6px;
+  line-height: 1.35;
+}
+
+.unlock-banner-bullets {
+  margin: 0;
+  padding-left: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9px;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+.unlock-banner-bullets li::marker { color: var(--amber); }
+.unlock-jump-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Corner Non-Blocking Guide Toast */
+.guide-toast {
+  position: absolute;
+  bottom: 34px;
+  right: 10px;
+  width: min(300px, calc(100% - 20px));
+  background: rgba(11, 16, 24, 0.96);
+  border: 1px solid var(--amber);
+  border-left-width: 4px;
+  border-radius: 2px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 18;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+.guide-toast.sev-crit { border-color: var(--crimson); }
+.guide-toast.sev-warn { border-color: var(--amber); }
+.guide-toast.sev-info { border-color: var(--cyan); }
+.guide-toast-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+.guide-toast-code {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+.guide-toast-body {
+  font-size: 9px;
+  color: var(--text-main);
+  line-height: 1.32;
+}
+.guide-toast-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+/* Incident Modal */
+#guide-modal { z-index: 110; }
+.guide-modal-card {
+  width: 490px;
+  max-width: 94vw;
+  gap: 9px;
+  border-width: 2px;
+  border-color: var(--amber);
+}
+.guide-modal-card.sev-crit { border-color: var(--crimson); }
+.guide-modal-card.sev-warn { border-color: var(--amber); }
+.guide-modal-card.sev-info { border-color: var(--cyan); }
+.guide-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 7px;
+}
+.guide-form-code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+}
+.guide-title {
+  font-size: 15px;
+  margin-top: 2px;
+}
+.guide-modal-card.sev-crit .guide-title { color: var(--crimson); }
+.guide-modal-card.sev-warn .guide-title { color: var(--amber); }
+.guide-modal-card.sev-info .guide-title { color: var(--cyan); }
+.guide-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.badge-grace {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.guide-section {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.guide-section-fix {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(74, 222, 128, 0.05);
+}
+.guide-sec-lbl {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan);
+}
+.guide-section-fix .guide-sec-lbl { color: var(--green); }
+.guide-sec-txt {
+  font-size: 11px;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+.guide-meta-line {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+.guide-toggles {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+/* Field Manual Modal */
+.manual-backdrop { z-index: 120; }
+.manual-modal-card {
+  width: min(860px, 95vw);
+  max-height: 88vh;
+  padding: 14px;
+  gap: 9px;
+  border-color: var(--cyan);
+}
+.manual-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 7px;
+}
+.manual-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.manual-tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.manual-body {
+  flex: 1 1 auto;
+  min-height: 240px;
+  max-height: 66vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+.manual-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.manual-table th,
+.manual-table td {
+  border: 1px solid var(--border);
+  padding: 5px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.manual-table th {
+  background: var(--bg-elev);
+  color: var(--cyan);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.manual-table tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.02);
+}
+.manual-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 7px;
+}
+.manual-rule-card {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.manual-rule-card .card-title { font-size: 9px; }
+.manual-rule-card p { font-size: 10px; color: var(--text-main); line-height: 1.38; }
+.manual-log-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--amber);
+  padding: 6px 8px;
+  border-radius: 2px;
+}
+.manual-log-row.sev-crit { border-left-color: var(--crimson); }
+.manual-log-row.sev-info { border-left-color: var(--cyan); }

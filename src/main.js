@@ -7,6 +7,7 @@ import {
   SPEED_OPTIONS,
   STORAGE_KEY
 } from './config/data.js';
+import { INCIDENT_GUIDES } from './config/guides.js';
 import {
   addTelemetry,
   computeEnvironmentalFields,
@@ -90,10 +91,14 @@ import {
 } from './render/renderer.js';
 import { invalidateTerrainCache } from './render/sprites.js';
 import {
+  closeFieldManual,
   cycleDrawerTab,
   initHud,
+  isFieldManualOpen,
+  openFieldManual,
   setDrawerTab,
   syncHud,
+  toggleFieldManual,
   updateHud
 } from './ui/hud.js';
 import {
@@ -241,7 +246,16 @@ function createInitialState(presetId = 'starter_site', seed = 1337, gameMode = '
     overrides: { radarGain: 0.75, radarPrf: 600, shieldFreqHz: 2400, artilleryElevationDeg: 45, artilleryAzimuthDeg: 0, artilleryCharge: 0.7, aaAltitudeBand: 'medium' },
     telemetry: [],
     events: [],
-    planningQueue: []
+    planningQueue: [],
+    guides: {
+      enabled: true,
+      autoPause: true,
+      seen: {},
+      seenOrder: [],
+      queue: [],
+      activeModal: null,
+      activeToast: null
+    }
   };
 
   initUnlocks(state, gameMode);
@@ -255,9 +269,33 @@ function createInitialState(presetId = 'starter_site', seed = 1337, gameMode = '
   return state;
 }
 
+function ensureGuidesState(s) {
+  if (!s.guides || typeof s.guides !== 'object') {
+    s.guides = {
+      enabled: true,
+      autoPause: true,
+      seen: {},
+      seenOrder: [],
+      queue: [],
+      activeModal: null,
+      activeToast: null
+    };
+    return s.guides;
+  }
+  if (typeof s.guides.enabled !== 'boolean') s.guides.enabled = true;
+  if (typeof s.guides.autoPause !== 'boolean') s.guides.autoPause = true;
+  if (!s.guides.seen || typeof s.guides.seen !== 'object') s.guides.seen = {};
+  if (!Array.isArray(s.guides.seenOrder)) s.guides.seenOrder = [];
+  if (!Array.isArray(s.guides.queue)) s.guides.queue = [];
+  if (!('activeModal' in s.guides)) s.guides.activeModal = null;
+  if (!('activeToast' in s.guides)) s.guides.activeToast = null;
+  return s.guides;
+}
+
 function initAllSystems(s) {
   if (!Array.isArray(s.events)) s.events = [];
   if (!Array.isArray(s.planningQueue)) s.planningQueue = [];
+  ensureGuidesState(s);
   migrateLegacySave(s);
   initPowerGrid(s);
   initLogistics(s);
@@ -375,9 +413,164 @@ const ctx = canvas.getContext('2d');
 let viewW = 800;
 let viewH = 600;
 let lastAudioEventId = 0;
+let lastGuideEventId = 0;
 
 let state = createInitialState('starter_site', 1337, 'progressive');
 setMuted(Boolean(state.meta.muted));
+
+function popNextGuideModal(s) {
+  const g = ensureGuidesState(s);
+  if (g.activeModal || g.queue.length === 0) return false;
+  const next = g.queue.shift();
+  const autoPausedNow = Boolean(g.autoPause && !s.meta.paused && s.meta.gameStatus === 'playing');
+  if (autoPausedNow) {
+    s.meta.paused = true;
+  }
+  next.wasAutoPaused = Boolean(next.wasAutoPaused || autoPausedNow);
+  g.activeModal = next;
+  return true;
+}
+
+function enqueueGuide(s, guideId, { eventData = null, sector = 'SYS', tick = s.meta.tick, force = false } = {}) {
+  const def = INCIDENT_GUIDES[guideId];
+  if (!def) return false;
+  const g = ensureGuidesState(s);
+  if (!force && !g.enabled) return false;
+  if (!force && g.seen[guideId]) return false;
+
+  if (!g.seen[guideId]) {
+    g.seen[guideId] = true;
+  }
+  g.seenOrder = [guideId, ...g.seenOrder.filter((id) => id !== guideId)];
+
+  if (def.mode === 'toast') {
+    g.activeToast = {
+      guideId,
+      eventData: eventData && typeof eventData === 'object' ? { ...eventData } : null,
+      sector,
+      tick,
+      remainingSec: 7.0
+    };
+    return true;
+  }
+
+  g.queue.push({
+    guideId,
+    eventData: eventData && typeof eventData === 'object' ? { ...eventData } : null,
+    sector,
+    tick,
+    wasAutoPaused: false
+  });
+  popNextGuideModal(s);
+  return true;
+}
+
+function processGuideEvents(s, realDt) {
+  const g = ensureGuidesState(s);
+  if (g.activeToast) {
+    g.activeToast.remainingSec -= realDt;
+    if (g.activeToast.remainingSec <= 0) {
+      g.activeToast = null;
+    }
+  }
+
+  let maxId = lastGuideEventId;
+  for (const ev of s.events || []) {
+    const id = ev.id || 0;
+    if (id <= lastGuideEventId) continue;
+    if (id > maxId) maxId = id;
+    if (ev.type && INCIDENT_GUIDES[ev.type] && !g.seen[ev.type] && g.enabled) {
+      enqueueGuide(s, ev.type, {
+        eventData: ev.data || null,
+        sector: ev.sector || 'SYS',
+        tick: ev.tick ?? s.meta.tick
+      });
+    }
+  }
+  lastGuideEventId = maxId;
+
+  // Lightweight one-time detection for weather transitions and smoke_laser (no sim math changes)
+  if (g.enabled) {
+    const wType = s.world?.weather?.type;
+    if (wType === 'solar_flare' && !g.seen.weather_solar_flare) {
+      enqueueGuide(s, 'weather_solar_flare', { sector: 'MET', tick: s.meta.tick });
+    } else if (wType === 'acid_rain' && !g.seen.weather_acid_rain) {
+      enqueueGuide(s, 'weather_acid_rain', { sector: 'MET', tick: s.meta.tick });
+    } else if (wType === 'blizzard' && !g.seen.weather_blizzard) {
+      enqueueGuide(s, 'weather_blizzard', { sector: 'MET', tick: s.meta.tick });
+    }
+    if ((s.chemistry?.reactionCounts?.smoke_laser || 0) > 0 && !g.seen.chem_smoke_laser) {
+      enqueueGuide(s, 'chem_smoke_laser', { sector: 'OPT', tick: s.meta.tick });
+    }
+  }
+}
+
+function dismissGuideModal(resumeIfAutoPaused = true) {
+  const g = ensureGuidesState(state);
+  const current = g.activeModal;
+  if (!current) return false;
+  g.activeModal = null;
+
+  if (g.queue.length > 0) {
+    const next = g.queue.shift();
+    // Preserve auto-pause ownership if the previous modal auto-paused the simulation
+    const carryPause = Boolean(current.wasAutoPaused && state.meta.paused);
+    const autoPausedNow = Boolean(!carryPause && g.autoPause && !state.meta.paused && state.meta.gameStatus === 'playing');
+    if (autoPausedNow) state.meta.paused = true;
+    next.wasAutoPaused = carryPause || autoPausedNow;
+    g.activeModal = next;
+  } else if (resumeIfAutoPaused && current.wasAutoPaused && state.meta.paused && state.meta.gameStatus === 'playing') {
+    state.meta.paused = false;
+  }
+  syncHud(state);
+  updateHud(state);
+  return true;
+}
+
+function dismissGuideToast() {
+  const g = ensureGuidesState(state);
+  g.activeToast = null;
+  syncHud(state);
+}
+
+function jumpFromGuide(guide, eventData = null, fromToast = false) {
+  if (!guide) return;
+  if (fromToast) {
+    dismissGuideToast();
+  } else if (state.guides?.activeModal?.guideId === guide.id) {
+    dismissGuideModal(true);
+  }
+  closeFieldManual();
+
+  if (guide.jumpTab) {
+    setDrawerTab(guide.jumpTab);
+  }
+  if (guide.jumpZ !== undefined && guide.jumpZ !== null) {
+    const zGate = Z_LAYER_GATES[String(guide.jumpZ)];
+    if (!zGate || isUnlocked(state, zGate.flag)) {
+      state.meta.activeZ = guide.jumpZ;
+      if (state.meta.selectedTile && guide.jumpZ !== 'xray') {
+        state.meta.selectedTile.z = guide.jumpZ;
+      }
+    }
+  }
+  if (guide.jumpOverlay) {
+    const ovGate = OVERLAY_GATES[guide.jumpOverlay];
+    if (!ovGate || isUnlocked(state, ovGate.flag)) {
+      state.meta.activeOverlay = guide.jumpOverlay;
+    }
+  }
+  if (guide.focusEventTile && eventData && typeof eventData.x === 'number' && typeof eventData.y === 'number') {
+    focusCameraOnTile(state.camera, eventData.x, eventData.y, Math.max(1.2, state.camera.zoom));
+    state.meta.selectedTile = {
+      x: Math.max(0, Math.min(GRID_SIZE - 1, Math.round(eventData.x))),
+      y: Math.max(0, Math.min(GRID_SIZE - 1, Math.round(eventData.y))),
+      z: guide.jumpZ !== undefined && guide.jumpZ !== null && guide.jumpZ !== 'xray' ? guide.jumpZ : 0
+    };
+  }
+  syncHud(state);
+  updateHud(state);
+}
 
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
@@ -395,6 +588,7 @@ const actions = {
   loadPreset: (presetId, gameMode = state.gameMode) => {
     state = createInitialState(presetId, state.meta.seed + 17, gameMode);
     lastAudioEventId = 0;
+    lastGuideEventId = 0;
     accumulator = 0;
     resetAudioState();
     resetVisualFx();
@@ -465,6 +659,41 @@ const actions = {
   executeQueue: executePlanningQueue,
   fireManualSalvo,
   continueEndless: () => continueEndlessMode(state),
+  dismissGuideModal,
+  dismissGuideToast,
+  jumpFromGuide,
+  toggleGuidesEnabled: () => {
+    const g = ensureGuidesState(state);
+    g.enabled = !g.enabled;
+    syncHud(state);
+    return g.enabled;
+  },
+  toggleGuidesAutoPause: () => {
+    const g = ensureGuidesState(state);
+    g.autoPause = !g.autoPause;
+    syncHud(state);
+    return g.autoPause;
+  },
+  resetSeenGuides: () => {
+    const g = ensureGuidesState(state);
+    g.seen = {};
+    g.seenOrder = [];
+    g.queue = [];
+    addTelemetry(state, 'Incident Memo history reset — popups will trigger again.', 'info', 'SYS');
+    syncHud(state);
+    updateHud(state);
+  },
+  openFieldManual: (tabId) => {
+    openFieldManual(tabId);
+    syncHud(state);
+  },
+  reopenGuideFromLog: (guideId) => {
+    if (!INCIDENT_GUIDES[guideId]) return;
+    closeFieldManual();
+    enqueueGuide(state, guideId, { sector: 'LOG', tick: state.meta.tick, force: true });
+    syncHud(state);
+    updateHud(state);
+  },
   saveLocal: () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -488,6 +717,7 @@ const actions = {
       resetVisualFx();
       invalidateTerrainCache();
       lastAudioEventId = state.events.reduce((m, e) => Math.max(m, e.id || 0), 0);
+      lastGuideEventId = lastAudioEventId;
       addTelemetry(state, `Loaded save (${state.meta.presetId}, tick ${state.meta.tick}).`, 'good', 'SYS');
       syncHud(state);
       updateHud(state);
@@ -520,6 +750,7 @@ const actions = {
         resetVisualFx();
         invalidateTerrainCache();
         lastAudioEventId = state.events.reduce((m, e) => Math.max(m, e.id || 0), 0);
+        lastGuideEventId = lastAudioEventId;
         addTelemetry(state, `Imported save: ${file.name}.`, 'good', 'SYS');
         syncHud(state);
         updateHud(state);
@@ -621,7 +852,13 @@ if (new URLSearchParams(window.location.search).get('debug') === '1') {
       syncHud(state);
       return next;
     },
-    getRenderPerf: () => getRenderPerfStats()
+    getRenderPerf: () => getRenderPerfStats(),
+    triggerGuide: (guideId, eventData = null) => {
+      const ok = enqueueGuide(state, guideId, { eventData, sector: 'DBG', tick: state.meta.tick });
+      syncHud(state);
+      updateHud(state);
+      return ok;
+    }
   };
 }
 
@@ -708,7 +945,18 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'r') { actions.rotateBuild(); }
   else if (k === 'b') { setDrawerTab('grid'); }
   else if (k === 'm') { actions.toggleMute(); }
-  else if (e.key === 'Escape') { state.meta.activeTool = 'inspect'; syncHud(state); }
+  else if (k === 'h') { toggleFieldManual(); syncHud(state); }
+  else if (e.key === 'Escape') {
+    if (isFieldManualOpen()) {
+      closeFieldManual();
+      syncHud(state);
+    } else if (state.guides?.activeModal) {
+      dismissGuideModal(true);
+    } else {
+      state.meta.activeTool = 'inspect';
+      syncHud(state);
+    }
+  }
   else if (e.key === 'Home') { focusCameraOnTile(state.camera, 11.5, 11.5, 0.92); }
   else if (e.key === '[') {
     const idx = SPEED_OPTIONS.indexOf(state.meta.speed);
@@ -766,6 +1014,7 @@ function frame(nowMs) {
   }
 
   lastAudioEventId = processAudioEvents(state, lastAudioEventId);
+  processGuideEvents(state, realDt);
   stepAudio(state, realDt);
   renderWorld(ctx, state, viewW, viewH, animTime);
 

@@ -9,6 +9,7 @@ import {
   MAX_WAVES,
   OVERLAYS,
   PERMITS,
+  REACTIONS,
   RESOURCE_ORDER,
   RESOURCES,
   SEASONS,
@@ -19,6 +20,11 @@ import {
   TOWER_PARTS,
   WEATHER_TYPES
 } from '../config/data.js';
+import {
+  INCIDENT_GUIDES,
+  TAB_MANUAL_INTRO,
+  TIER_BRIEFING_BULLETS
+} from '../config/guides.js';
 import { getTile, tileIndex } from '../sim/world.js';
 import {
   cleanTileWaste,
@@ -65,6 +71,7 @@ import {
   Z_LAYER_GATES,
   fileExtension88B,
   getNextTierInfo,
+  isInGrace,
   isUnlocked,
   unlockTier
 } from '../sim/unlocks.js';
@@ -101,6 +108,61 @@ let selectedCommodityId = 'scrapIron';
 let selectedDroneItem = 'fmj';
 let lastTabRendered = null;
 let lastStructuralKey = '';
+let manualOpen = false;
+let activeManualTab = 'ammo';
+let lastGuideModalKey = '';
+let lastGuideToastKey = '';
+let lastManualKey = '';
+let lastUnlockBannerKey = '';
+
+const MANUAL_TABS = [
+  { id: 'ammo', label: 'Ammo & Barrels' },
+  { id: 'foundations', label: 'Foundations & Load' },
+  { id: 'power', label: 'Power & Nuclear' },
+  { id: 'reactions', label: 'Reactions & Enemies' },
+  { id: 'hr_legal', label: 'HR, Legal & Spies' },
+  { id: 'log', label: 'Incident Log' }
+];
+
+const DRAWER_TO_MANUAL_TAB = {
+  build: 'foundations',
+  assembly: 'ammo',
+  logistics: 'ammo',
+  grid: 'power',
+  hr: 'hr_legal',
+  legal: 'hr_legal',
+  market: 'hr_legal',
+  tech: 'hr_legal',
+  intel: 'reactions',
+  overrides: 'reactions'
+};
+
+export function openFieldManual(tabOrDrawerId) {
+  manualOpen = true;
+  if (tabOrDrawerId) {
+    if (MANUAL_TABS.some((t) => t.id === tabOrDrawerId)) {
+      activeManualTab = tabOrDrawerId;
+    } else if (DRAWER_TO_MANUAL_TAB[tabOrDrawerId]) {
+      activeManualTab = DRAWER_TO_MANUAL_TAB[tabOrDrawerId];
+    }
+  }
+  const s = getStateRef?.();
+  if (s) renderFieldManual(s, true);
+}
+
+export function closeFieldManual() {
+  manualOpen = false;
+  els.manualModal?.classList.add('hidden');
+}
+
+export function toggleFieldManual(tabOrDrawerId) {
+  if (manualOpen) closeFieldManual();
+  else openFieldManual(tabOrDrawerId);
+}
+
+export function isFieldManualOpen() {
+  return manualOpen;
+}
 
 function fmtCost(cost) {
   if (!cost) return 'Free';
@@ -265,6 +327,30 @@ export function initHud(getState, actions) {
     btnPause: document.getElementById('btn-pause'),
     btnPlan: document.getElementById('btn-plan'),
     btnMute: document.getElementById('btn-mute'),
+    btnManualTop: document.getElementById('btn-manual-top'),
+    btnDrawerHelp: document.getElementById('btn-drawer-help'),
+    guideToast: document.getElementById('guide-toast'),
+    guideModal: document.getElementById('guide-modal'),
+    guideModalCard: document.getElementById('guide-modal-card'),
+    guideModalCode: document.getElementById('guide-modal-code'),
+    guideModalTitle: document.getElementById('guide-modal-title'),
+    guideModalGrace: document.getElementById('guide-modal-grace'),
+    guideModalQueue: document.getElementById('guide-modal-queue'),
+    guideModalWhat: document.getElementById('guide-modal-what'),
+    guideModalWhy: document.getElementById('guide-modal-why'),
+    guideModalFix: document.getElementById('guide-modal-fix'),
+    guideModalMeta: document.getElementById('guide-modal-meta'),
+    chkGuideAutoPause: document.getElementById('chk-guide-autopause'),
+    chkGuideEnabled: document.getElementById('chk-guide-enabled'),
+    btnGuideJump: document.getElementById('btn-guide-jump'),
+    btnGuideManual: document.getElementById('btn-guide-manual'),
+    btnGuideDismiss: document.getElementById('btn-guide-dismiss'),
+    manualModal: document.getElementById('manual-modal'),
+    manualTabs: document.getElementById('manual-tabs'),
+    manualBody: document.getElementById('manual-body'),
+    chkManualEnabled: document.getElementById('chk-manual-enabled'),
+    chkManualAutoPause: document.getElementById('chk-manual-autopause'),
+    btnManualClose: document.getElementById('btn-manual-close'),
     gfxQuality: document.getElementById('gfx-quality'),
     btnShake: document.getElementById('btn-shake'),
     btnScanlines: document.getElementById('btn-scanlines'),
@@ -310,6 +396,65 @@ export function initHud(getState, actions) {
   els.btnPause.addEventListener('click', () => { playSfx('uiClick'); actionsRef.togglePause(); });
   els.btnPlan.addEventListener('click', () => { playSfx('uiClick'); actionsRef.togglePlanningMode(); });
   els.btnMute.addEventListener('click', () => actionsRef.toggleMute());
+  els.btnManualTop?.addEventListener('click', () => {
+    playSfx('uiClick');
+    openFieldManual();
+  });
+  els.btnDrawerHelp?.addEventListener('click', () => {
+    playSfx('uiClick');
+    openFieldManual(getStateRef().meta.activeDrawerTab);
+  });
+  els.btnManualClose?.addEventListener('click', () => {
+    playSfx('uiClick');
+    closeFieldManual();
+  });
+  els.manualModal?.addEventListener('click', (ev) => {
+    if (ev.target === els.manualModal) closeFieldManual();
+  });
+  els.chkManualEnabled?.addEventListener('change', () => {
+    actionsRef.toggleGuidesEnabled();
+  });
+  els.chkManualAutoPause?.addEventListener('change', () => {
+    actionsRef.toggleGuidesAutoPause();
+  });
+  els.chkGuideEnabled?.addEventListener('change', () => {
+    actionsRef.toggleGuidesEnabled();
+  });
+  els.chkGuideAutoPause?.addEventListener('change', () => {
+    actionsRef.toggleGuidesAutoPause();
+  });
+  els.btnGuideDismiss?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.dismissGuideModal(true);
+  });
+  els.btnGuideManual?.addEventListener('click', () => {
+    playSfx('uiClick');
+    const cur = getStateRef().guides?.activeModal;
+    const def = cur ? INCIDENT_GUIDES[cur.guideId] : null;
+    openFieldManual(def?.jumpTab || 'ammo');
+  });
+  els.btnGuideJump?.addEventListener('click', () => {
+    playSfx('uiClick');
+    const cur = getStateRef().guides?.activeModal;
+    const def = cur ? INCIDENT_GUIDES[cur.guideId] : null;
+    if (def) actionsRef.jumpFromGuide(def, cur.eventData, false);
+  });
+
+  if (els.manualTabs) {
+    els.manualTabs.innerHTML = '';
+    for (const tab of MANUAL_TABS) {
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn';
+      btn.dataset.manualTab = tab.id;
+      btn.textContent = tab.label;
+      btn.addEventListener('click', () => {
+        playSfx('uiClick');
+        activeManualTab = tab.id;
+        renderFieldManual(getStateRef(), true);
+      });
+      els.manualTabs.appendChild(btn);
+    }
+  }
   els.gfxQuality?.addEventListener('change', () => {
     setGraphicsSettings({ quality: els.gfxQuality.value });
     playSfx('uiClick');
@@ -448,6 +593,11 @@ export function syncHud(state) {
   // Non-blocking Unlock Briefing Banner
   renderUnlockBanner(state);
 
+  // Incident Memo Modal, Toast & Field Manual sync
+  renderGuideModal(state);
+  renderGuideToast(state);
+  if (manualOpen) renderFieldManual(state, false);
+
   // Endgame modal visibility
   if (state.meta.gameStatus === 'victory' || state.meta.gameStatus === 'defeat') {
     els.endgameModal.classList.remove('hidden');
@@ -574,16 +724,346 @@ function drawMarketChart(state) {
   ctx.fillText(`LO $${minP.toFixed(1)}`, w - 68, h - 4);
 }
 
+function renderGuideModal(state) {
+  if (!els.guideModal) return;
+  const g = state.guides;
+  const cur = g?.activeModal;
+  if (!cur) {
+    if (lastGuideModalKey !== '') {
+      lastGuideModalKey = '';
+      els.guideModal.classList.add('hidden');
+    }
+    return;
+  }
+  const def = INCIDENT_GUIDES[cur.guideId];
+  if (!def) {
+    els.guideModal.classList.add('hidden');
+    return;
+  }
+  const totalQ = 1 + (g.queue?.length || 0);
+  const inGrace = typeof def.graceTier === 'number' && def.graceTier > 0 && isInGrace(state, def.graceTier);
+  const key = `${cur.guideId}|${cur.tick}|${totalQ}|${inGrace}|${g.enabled}|${g.autoPause}`;
+  if (key === lastGuideModalKey) return;
+  lastGuideModalKey = key;
+
+  els.guideModal.classList.remove('hidden');
+  els.guideModalCard.className = `modal-card guide-modal-card sev-${def.severity || 'warn'}`;
+  els.guideModalCode.textContent = def.code;
+  els.guideModalTitle.textContent = def.title;
+  els.guideModalQueue.textContent = `1/${totalQ}`;
+  els.guideModalGrace.classList.toggle('hidden', !inGrace);
+  els.guideModalGrace.className = `badge badge-grace${inGrace ? '' : ' hidden'}`;
+  els.guideModalGrace.textContent = inGrace ? `GRACE T${def.graceTier}` : '';
+  els.guideModalWhat.textContent = def.what;
+  els.guideModalWhy.textContent = def.why;
+  els.guideModalFix.textContent = def.fix;
+  const metaParts = [];
+  if (cur.sector) metaParts.push(`Sector ${cur.sector}`);
+  if (cur.eventData && typeof cur.eventData.x === 'number' && typeof cur.eventData.y === 'number') {
+    metaParts.push(`Tile (${Math.round(cur.eventData.x)},${Math.round(cur.eventData.y)})`);
+  }
+  if (cur.wasAutoPaused) metaParts.push('Sim auto-paused');
+  els.guideModalMeta.textContent = metaParts.join(' · ') || 'Advisory memo — appears once per incident type.';
+  if (els.chkGuideAutoPause) els.chkGuideAutoPause.checked = Boolean(g.autoPause);
+  if (els.chkGuideEnabled) els.chkGuideEnabled.checked = Boolean(g.enabled);
+
+  const hasJump = Boolean(def.jumpTab || def.jumpOverlay || (def.jumpZ !== undefined && def.jumpZ !== null));
+  els.btnGuideJump.classList.toggle('hidden', !hasJump);
+  if (hasJump) {
+    const jParts = [];
+    if (def.jumpTab) jParts.push(DRAWER_TABS.find((t) => t.id === def.jumpTab)?.label || def.jumpTab.toUpperCase());
+    if (def.jumpOverlay && def.jumpOverlay !== 'standard') jParts.push(def.jumpOverlay.toUpperCase());
+    if (def.jumpZ !== undefined && def.jumpZ !== null && def.jumpZ !== 0) jParts.push(`Z${def.jumpZ === 'xray' ? 'X' : def.jumpZ > 0 ? `+${def.jumpZ}` : def.jumpZ}`);
+    els.btnGuideJump.textContent = `JUMP: ${jParts.join(' / ')}`;
+  }
+}
+
+function renderGuideToast(state) {
+  if (!els.guideToast) return;
+  const toast = state.guides?.activeToast;
+  if (!toast) {
+    if (lastGuideToastKey !== '') {
+      lastGuideToastKey = '';
+      els.guideToast.classList.add('hidden');
+    }
+    return;
+  }
+  const def = INCIDENT_GUIDES[toast.guideId];
+  if (!def) {
+    els.guideToast.classList.add('hidden');
+    return;
+  }
+  const key = `${toast.guideId}|${toast.tick}|${toast.sector}`;
+  if (key === lastGuideToastKey) return;
+  lastGuideToastKey = key;
+
+  els.guideToast.className = `guide-toast sev-${def.severity || 'warn'}`;
+  els.guideToast.innerHTML = `
+    <div class="guide-toast-head">
+      <span>${esc(def.title)}</span>
+      <span class="guide-toast-code">${esc(def.code)}</span>
+    </div>
+    <div class="guide-toast-body">${esc(def.what)} ${esc(def.fix)}</div>
+    <div class="guide-toast-actions">
+      ${def.jumpTab ? `<button class="ctrl-btn xs active" id="btn-toast-jump">JUMP</button>` : ''}
+      <button class="ctrl-btn xs" id="btn-toast-manual">MANUAL</button>
+      <button class="ctrl-btn xs" id="btn-toast-dismiss">OK</button>
+    </div>`;
+  els.guideToast.querySelector('#btn-toast-jump')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.jumpFromGuide(def, toast.eventData, true);
+  });
+  els.guideToast.querySelector('#btn-toast-manual')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.dismissGuideToast();
+    openFieldManual(def.jumpTab || 'ammo');
+  });
+  els.guideToast.querySelector('#btn-toast-dismiss')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.dismissGuideToast();
+  });
+}
+
+function renderFieldManual(state, force = false) {
+  if (!els.manualModal || !manualOpen) return;
+  els.manualModal.classList.remove('hidden');
+  if (els.chkManualEnabled) els.chkManualEnabled.checked = Boolean(state.guides?.enabled ?? true);
+  if (els.chkManualAutoPause) els.chkManualAutoPause.checked = Boolean(state.guides?.autoPause ?? true);
+
+  for (const btn of els.manualTabs.querySelectorAll('button')) {
+    btn.classList.toggle('active', btn.dataset.manualTab === activeManualTab);
+  }
+
+  const seenOrder = state.guides?.seenOrder || [];
+  const key = `${activeManualTab}|${seenOrder.length}|${state.guides?.enabled}|${state.guides?.autoPause}`;
+  if (!force && key === lastManualKey) return;
+  lastManualKey = key;
+
+  const body = els.manualBody;
+  if (activeManualTab === 'ammo') {
+    const barrelLabel = Object.fromEntries(TOWER_PARTS.barrels.map((b) => [b.id, b.label]));
+    body.innerHTML = `
+      <div class="help-line">All <strong>${AMMO_TYPES.length} ammo cartridges</strong> from <code>data.js</code>. Feeding an incompatible cartridge into a turret barrel triggers a jam or explosive misfire.</div>
+      <table class="manual-table">
+        <thead>
+          <tr><th>Ammo</th><th>Dmg Type</th><th>Legal Tier</th><th>DMG / Pen</th><th>Heat / dB</th><th>Compatible Barrels</th></tr>
+        </thead>
+        <tbody>
+          ${AMMO_TYPES.map((a) => `
+            <tr>
+              <td><strong style="color:${a.color}">${esc(a.label)}</strong></td>
+              <td>${esc(a.damageType)}</td>
+              <td>${esc(a.legalTier)}</td>
+              <td>${a.damage} / ${Math.round(a.armorPen * 100)}%</td>
+              <td>${a.heatPerShot >= 0 ? '+' : ''}${a.heatPerShot}°C / ${a.noiseDb} dB</td>
+              <td>${a.compatibleBarrels.map((bid) => esc(barrelLabel[bid] || bid)).join(', ')}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+    return;
+  }
+
+  if (activeManualTab === 'foundations') {
+    body.innerHTML = `
+      <div class="help-line">All <strong>${FOUNDATIONS.length} foundation types</strong>. Total 6-part modular turret weight must stay at or below <code>maxLoadTons</code>, and Wet Concrete takes 45s to cure before supporting heavy recoil.</div>
+      <table class="manual-table">
+        <thead>
+          <tr><th>Foundation</th><th>Max Load</th><th>Cure Time</th><th>Recoil Tol.</th><th>Sonic Fragility</th><th>Cost</th></tr>
+        </thead>
+        <tbody>
+          ${FOUNDATIONS.map((f) => `
+            <tr>
+              <td><strong style="color:${f.color}">${esc(f.label)}</strong></td>
+              <td>${f.maxLoadTons} t</td>
+              <td>${f.cureTimeSec > 0 ? `${f.cureTimeSec}s -> Cured` : 'Instant'}</td>
+              <td>${Math.round(f.recoilTolerance * 100)}%</td>
+              <td>${Math.round(f.sonicFragility * 100)}%</td>
+              <td>${esc(fmtCost(f.cost))}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="manual-rule-grid">
+        <div class="manual-rule-card">
+          <div class="card-title">OVERLOAD &amp; RECOIL COLLAPSE</div>
+          <p>Mounting a loadout heavier than the tile's foundation collapses the tower into scrap debris. High-recoil barrels (Coilgun, Rifled Heavy) can also crack adjacent wet concrete pads.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">SONIC FRAGILITY</div>
+          <p>Sonic Horns and resonant waves shatter weak foundations (Wood 80%, Wet Concrete 90%) and Z+1 bridge spans. Use Titanium or Shock-Mounted pads beside heavy sonic rigs.</p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (activeManualTab === 'power') {
+    body.innerHTML = `
+      <div class="manual-rule-grid">
+        <div class="manual-rule-card">
+          <div class="card-title">3-PHASE IMBALANCE (&gt;20%)</div>
+          <p>Each sector splits load across <strong>ΦA / ΦB / ΦC</strong>. When total sector load is ≥ 15 kW and phase imbalance exceeds <strong>20%</strong>, the sector breaker trips open. Rebalance phases inside Grid/Nuc.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">BROWNOUT &amp; BIOS REBOOT (&lt;0.78V)</div>
+          <p>If demand outpaces generation and line voltage drops below <strong>0.78V</strong> (78%), modern CPUs crash into a hard <strong>10s BIOS reboot</strong>. Use Capacitor Bank or Isolated UPS regulators on critical towers.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">WIND SHEAR (7.2 m/s)</div>
+          <p>Local Z+2 wind gusts above <strong>7.2 m/s</strong> shear unprotected Wind Turbine blades, dropping output to 0 kW until repaired by a Mechanic or protected by the <em>Aero Wind Brakes</em> tech node.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">REACTOR (950°C / 1200°C)</div>
+          <p>Core ≥ <strong>950°C</strong> starts a <strong>10-second meltdown countdown</strong>. Core ≥ <strong>1200°C</strong> melts down immediately, wiping Z0 and Z-1 in a 3-tile radius. Hit <strong>SCRAM</strong> to drop rods to 100% and flood coolant.</p>
+        </div>
+      </div>
+      <table class="manual-table">
+        <thead>
+          <tr><th>Power Regulator</th><th>Weight</th><th>Brownout Resist</th><th>Surge Resist</th><th>Line Loss</th></tr>
+        </thead>
+        <tbody>
+          ${TOWER_PARTS.regulators.map((r) => `
+            <tr>
+              <td><strong>${esc(r.label)}</strong></td>
+              <td>${r.weightTons} t</td>
+              <td>${Math.round(r.brownoutResist * 100)}%</td>
+              <td>${Math.round(r.surgeResist * 100)}%</td>
+              <td>${Math.round(r.lossPct * 100)}%</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+    return;
+  }
+
+  if (activeManualTab === 'reactions') {
+    body.innerHTML = `
+      <div class="manual-rule-grid">
+        <div class="manual-rule-card">
+          <div class="card-title">7-LAYER DAMAGE ORDER</div>
+          <p><strong>1.</strong> Shield (must tune within <strong>±300 Hz</strong> or use EMP — mismatches bounce &amp; recharge!) → <strong>2.</strong> Ablative Ceramic → <strong>3.</strong> Reactive Armor → <strong>4.</strong> Structural Steel → <strong>5.</strong> Hydraulics (slows speed) → <strong>6.</strong> Crew Morale → <strong>7.</strong> Core HP.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">AA ALTITUDE BANDS</div>
+          <p>${ALTITUDE_BANDS.map((b) => `<strong>${esc(b.label)}</strong> (flak dial ${Math.round(b.flakDial * 100)}%)`).join(' · ')}. Set band inside the <strong>Override</strong> tab to intercept low/medium/high air threats.</p>
+        </div>
+      </div>
+      <div class="card-title">10 LIVE CHEMICAL &amp; ENVIRONMENTAL REACTIONS</div>
+      <table class="manual-table">
+        <thead><tr><th>Reaction</th><th>Inputs</th><th>Effect</th></tr></thead>
+        <tbody>
+          ${REACTIONS.map((rx) => `
+            <tr>
+              <td><strong style="color:${rx.color}">${esc(rx.label)}</strong></td>
+              <td>${rx.inputs.map(esc).join(' + ')}</td>
+              <td>${esc(rx.effect)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="card-title">7 WAVE ADAPTATION COUNTER-GEARS</div>
+      <table class="manual-table">
+        <thead><tr><th>Gear</th><th>Counters</th><th>Resistance</th></tr></thead>
+        <tbody>
+          ${ADAPTATION_GEAR.map((ag) => `
+            <tr>
+              <td><strong style="color:${ag.color}">${esc(ag.label)}</strong></td>
+              <td>${esc(ag.counters.toUpperCase())}</td>
+              <td>-${Math.round(ag.resistPct * 100)}% dmg</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+    return;
+  }
+
+  if (activeManualTab === 'hr_legal') {
+    body.innerHTML = `
+      <div class="manual-rule-grid">
+        <div class="manual-rule-card">
+          <div class="card-title">ESPRESSO &amp; FATIGUE THRESHOLDS</div>
+          <p>Operators with <strong>caffeine &lt; 25%</strong> or <strong>fatigue &gt; 78%</strong> risk spilling coffee (-14% accuracy for 25s) or loading incompatible ammo. Low morale (&lt;42%) and missed payroll raise Union Tension toward Local #404 strikes.</p>
+        </div>
+        <div class="manual-rule-card">
+          <div class="card-title">EPA FINES, INJUNCTIONS &amp; SPIES</div>
+          <p>Site noise above <strong>88 dB</strong> (104 dB with Noise Variance) triggers EPA citations. Hitting neutrals causes lawsuits &amp; armed Legal Enforcers. Disguised spies infiltrate at Tier 5 and sabotage every ~18s — run Counter-Intel scans in <strong>Intel</strong>.</p>
+        </div>
+      </div>
+      <div class="card-title">6 STAFF ROLES</div>
+      <table class="manual-table">
+        <thead><tr><th>Role</th><th>Wage / Wave</th><th>Duties</th><th>Mistake Risk</th></tr></thead>
+        <tbody>
+          ${STAFF_ROLES.map((r) => `
+            <tr>
+              <td><strong>${esc(r.label)}</strong></td>
+              <td>$${r.wagePerWave}</td>
+              <td>${esc(r.duties)}</td>
+              <td>${esc(r.mistakeRisk)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="card-title">5 PERMITS &amp; COMPLIANCE STAMPS</div>
+      <table class="manual-table">
+        <thead><tr><th>Permit</th><th>Cost</th><th>ETA</th><th>Effect</th></tr></thead>
+        <tbody>
+          ${PERMITS.map((p) => `
+            <tr>
+              <td><strong>${esc(p.label)}</strong></td>
+              <td>${p.stampsCost}S / $${p.feeCredits}</td>
+              <td>${p.processingSec}s</td>
+              <td>${esc(p.effect)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+    return;
+  }
+
+  // Incident Log tab
+  body.innerHTML = `
+    <div class="btn-row" style="align-items:center; justify-content:space-between;">
+      <span class="help-line">Previously triggered Incident Memos (${seenOrder.length}/${Object.keys(INCIDENT_GUIDES).length}). Click any row to reopen it.</span>
+      <button class="ctrl-btn sm danger-btn" id="btn-reset-seen-guides" style="flex:0 0 auto;">Reset Seen Popups</button>
+    </div>
+    ${seenOrder.length === 0
+      ? '<div class="empty-msg">No Incident Memos recorded yet. As unexpected mechanics trigger during play, they are logged here for reference.</div>'
+      : seenOrder.map((id) => {
+          const g = INCIDENT_GUIDES[id];
+          if (!g) return '';
+          return `
+            <div class="manual-log-row sev-${g.severity || 'warn'}">
+              <div>
+                <div class="guide-form-code">${esc(g.code)} · ${g.mode.toUpperCase()}</div>
+                <strong>${esc(g.title)}</strong>
+                <div class="help-line">${esc(g.what)}</div>
+              </div>
+              <button class="ctrl-btn xs" data-reopen-guide="${esc(id)}">OPEN</button>
+            </div>`;
+        }).join('')}`;
+
+  body.querySelector('#btn-reset-seen-guides')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.resetSeenGuides();
+    renderFieldManual(getStateRef(), true);
+  });
+  body.querySelectorAll('[data-reopen-guide]').forEach((el) => el.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.reopenGuideFromLog(el.dataset.reopenGuide);
+  }));
+}
+
 function renderUnlockBanner(state) {
   if (!els.unlockBanner) return;
   const brief = state.unlocks?.activeBriefing;
   if (!brief) {
-    els.unlockBanner.classList.add('hidden');
+    if (lastUnlockBannerKey !== '') {
+      lastUnlockBannerKey = '';
+      els.unlockBanner.classList.add('hidden');
+    }
     return;
   }
   const next = getNextTierInfo(state);
   const extLeft = Math.max(0, 3 - (state.unlocks?.extensionsUsed || 0));
   const extCost = isUnlocked(state, 'bureaucracyPermits') ? '2 Stamps' : '$500';
+  const key = `${brief.tier}|${brief.graceActive}|${extLeft}|${state.unlocks.autoPauseOnUnlock}|${next?.effectiveWave || 0}`;
+  if (key === lastUnlockBannerKey) return;
+  lastUnlockBannerKey = key;
+
+  const extra = TIER_BRIEFING_BULLETS[brief.tier];
   els.unlockBanner.classList.remove('hidden');
   els.unlockBanner.innerHTML = `
     <div class="unlock-banner-head">
@@ -591,6 +1071,8 @@ function renderUnlockBanner(state) {
       <button class="ctrl-btn xs" id="btn-banner-dismiss">DISMISS</button>
     </div>
     <div class="unlock-banner-meta">${esc(brief.summary)}${brief.graceActive ? ' <strong class="amber">[1-Wave Soft Grace Active]</strong>' : ''}</div>
+    ${extra?.bullets?.length ? `<ul class="unlock-banner-bullets">${extra.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+    ${extra?.jumps?.length ? `<div class="unlock-jump-row">${extra.jumps.map((j, idx) => `<button class="ctrl-btn xs active" data-brief-jump="${idx}">OPEN ${esc(j.label)}</button>`).join('')}</div>` : ''}
     <div class="unlock-banner-demo">FREE DEMO GRANT: ${esc(brief.demoAsset)}</div>
     <div class="unlock-banner-actions">
       <label class="unlock-toggle">
@@ -602,6 +1084,7 @@ function renderUnlockBanner(state) {
 
   els.unlockBanner.querySelector('#btn-banner-dismiss')?.addEventListener('click', () => {
     state.unlocks.activeBriefing = null;
+    lastUnlockBannerKey = '';
     els.unlockBanner.classList.add('hidden');
   });
   els.unlockBanner.querySelector('#chk-auto-pause')?.addEventListener('change', (ev) => {
@@ -612,6 +1095,12 @@ function renderUnlockBanner(state) {
     playSfx('stampThud');
     syncHud(state);
   });
+  els.unlockBanner.querySelectorAll('[data-brief-jump]').forEach((el) => el.addEventListener('click', () => {
+    const j = extra?.jumps?.[Number(el.dataset.briefJump)];
+    if (!j) return;
+    playSfx('uiClick');
+    actionsRef.jumpFromGuide({ id: `brief_t${brief.tier}`, jumpTab: j.tab, jumpOverlay: j.overlay, jumpZ: j.z }, null, false);
+  }));
 }
 
 function renderActiveTab(state, force) {
@@ -658,6 +1147,7 @@ function renderActiveTab(state, force) {
   if (tab === 'build') {
     const queue = state.planningQueue || [];
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.build)}</div>
       <div class="panel-card">
         <div class="card-title"><span>TOOL MODE</span><span class="dim">ROT: ${DIR_NAMES[state.meta.buildRotation % 4]} [R]</span></div>
         <div class="btn-row">
@@ -726,6 +1216,12 @@ function renderActiveTab(state, force) {
     const drawKw = (br.powerKw + op.powerKw + cl.powerKw + cm.powerKw) * (1 + rg.lossPct);
     const foundMax = tile?.maxLoadTons ?? 28;
     const overload = weight > foundMax;
+    const isWetConcrete = tile?.foundation === 'wet_concrete';
+    const assemblyWarn = overload
+      ? `<div class="inline-warn"><strong>LOAD WARNING:</strong> ${weight.toFixed(1)}t loadout exceeds tile rating (${foundMax}t). Pour Cured Concrete / Steel / Titanium first to avoid collapse.</div>`
+      : isWetConcrete
+        ? `<div class="inline-warn"><strong>WET CONCRETE:</strong> Pad at (${tile.x},${tile.y}) is still curing (${Math.round((tile.cureProgress || 0) * 100)}%). Firing heavy recoil before cure completes can collapse it.</div>`
+        : '';
 
     const makeSel = (key, label, list) => `
       <div class="field-row">
@@ -736,7 +1232,9 @@ function renderActiveTab(state, force) {
       </div>`;
 
     body.innerHTML = `
-      <div class="panel-card ${overload ? 'alert-crit' : ''}">
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.assembly)}</div>
+      ${assemblyWarn}
+      <div class="panel-card ${overload ? 'alert-crit' : isWetConcrete ? 'alert-warn' : ''}">
         <div class="card-title"><span>6-PART MODULAR ASSEMBLY</span><span>${weight.toFixed(1)}/${foundMax}t</span></div>
         ${makeSel('chassis', 'CHASSIS', TOWER_PARTS.chassis)}
         ${makeSel('barrel', 'BARREL', TOWER_PARTS.barrels)}
@@ -786,7 +1284,23 @@ function renderActiveTab(state, force) {
   if (tab === 'logistics') {
     const press = struct?.type === 'ammo_press' ? struct : state.structures.find((s) => s.type === 'ammo_press');
     const tp = state.logistics.throughputPerMin;
+    let pressWarn = '';
+    if (press && state.towers.length > 0) {
+      const recipeId = press.meta?.recipe || 'fmj';
+      const ammoDef = AMMO_TYPES.find((a) => a.id === recipeId);
+      if (ammoDef) {
+        const matchesAny = state.towers.some((tw) => {
+          const barrelId = tw.parts?.barrel || 'smoothbore';
+          return ammoDef.compatibleBarrels.includes(barrelId);
+        });
+        if (!matchesAny) {
+          pressWarn = `<div class="inline-warn"><strong>AMMO MISMATCH:</strong> ${esc(ammoDef.label)} is incompatible with all built tower barrels (${esc(ammoDef.compatibleBarrels.join(', '))} required).</div>`;
+        }
+      }
+    }
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.logistics)}</div>
+      ${pressWarn}
       <div class="panel-card">
         <div class="card-title">SUPPLY CHAIN TELEMETRY</div>
         <div class="kv-grid">
@@ -852,7 +1366,21 @@ function renderActiveTab(state, force) {
     const r = pwr.reactor;
     const batPct = (state.resources.batteryKwh / Math.max(1, pwr.batteryMaxKwh)) * 100;
     const net = pwr.network;
+    const nearImbalanceSectors = ['A', 'B', 'C'].filter((sid) => {
+      const sc = pwr.sectors[sid];
+      return sc && !sc.breakerTripped && sc.totalLoadKw >= 15 && sc.imbalancePct >= 15 && sc.imbalancePct <= 20;
+    });
+    const lowFuelGens = state.structures.filter((s) => s.type === 'diesel_gen' && s.active && (s.meta?.fuelCount ?? 100) < 15);
+    const gridWarns = [];
+    if (nearImbalanceSectors.length) {
+      gridWarns.push(`<div class="inline-warn"><strong>PHASE IMBALANCE NEAR TRIP:</strong> Sector ${nearImbalanceSectors.map((sid) => `${sid} (${pwr.sectors[sid].imbalancePct}%)`).join(', ')} is at 15–20%. Breaker trips above 20%.</div>`);
+    }
+    if (lowFuelGens.length) {
+      gridWarns.push(`<div class="inline-warn"><strong>LOW DIESEL FUEL:</strong> ${lowFuelGens.map((g) => `${esc(g.label)} (${Math.round(g.meta?.fuelCount || 0)})`).join(', ')} below 15 fuel units.</div>`);
+    }
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.grid)}</div>
+      ${gridWarns.join('')}
       <div class="panel-card">
         <div class="card-title"><span>3-PHASE GRID STATUS</span><span class="${pwr.brownoutActive ? 'crimson' : 'green'}">${pwr.brownoutActive ? 'BROWNOUT' : 'NOMINAL'}</span></div>
         <div class="kv-grid">
@@ -941,6 +1469,7 @@ function renderActiveTab(state, force) {
   if (tab === 'hr') {
     const st = state.staff;
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.hr)}</div>
       <div class="panel-card ${st.strikeActive ? 'alert-crit' : ''}">
         <div class="card-title"><span>ESPRESSO &amp; UNION</span><span>${st.strikeActive ? 'STRIKE!' : `${Math.round(st.unionTension)}% TENSION`}</span></div>
         <div class="kv-grid">
@@ -1006,6 +1535,7 @@ function renderActiveTab(state, force) {
   if (tab === 'legal') {
     const b = state.bureaucracy;
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.legal)}</div>
       <div class="panel-card ${b.injunctionActive ? 'alert-crit' : ''}">
         <div class="card-title"><span>COMPLIANCE &amp; EPA</span><span>REP ${b.reputation}/100</span></div>
         <div class="kv-grid">
@@ -1049,6 +1579,7 @@ function renderActiveTab(state, force) {
     const cDef = MARKET_COMMODITIES.find((c) => c.id === selectedCommodityId) || MARKET_COMMODITIES[0];
     const price = m.prices[cDef.id] || cDef.basePrice;
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.market)}</div>
       <div class="panel-card">
         <div class="card-title"><span>COMMODITIES EXCHANGE</span><span>TARIFF ${Math.round(m.tariffRate * 100)}%</span></div>
         <canvas id="market-spark-canvas" class="spark-canvas" width="290" height="92"></canvas>
@@ -1097,6 +1628,7 @@ function renderActiveTab(state, force) {
   if (tab === 'tech') {
     const unlocked = state.tech.unlocked;
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.tech)}</div>
       <div class="panel-card">
         <div class="card-title"><span>TECH TREE (${unlocked.length}/${TECH_TREE.length})</span><span>PATENT $${state.tech.patentFeesDue}/w</span></div>
         ${state.tech.researching ? `<div class="help-line">Researching: ${esc(state.tech.researching)} (${Math.round(state.tech.progress * 100)}%)</div>${barHtml(state.tech.progress * 100, 'amber')}` : ''}
@@ -1138,6 +1670,7 @@ function renderActiveTab(state, force) {
     ] : [];
 
     body.innerHTML = `
+      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.intel)}</div>
       <div class="panel-card">
         <div class="card-title"><span>TILE INSPECTOR</span><span>${tile ? tile.sector : '—'}</span></div>
         ${tile ? `<div class="kv-grid">${tileRows.map(([k, v]) => `<div class="kv-k">${k}</div><div class="kv-v">${v}</div>`).join('')}</div>` : '<div class="empty-msg">Click any tile on the map.</div>'}
@@ -1163,8 +1696,14 @@ function renderActiveTab(state, force) {
   // Tab 10: [Overrides] — real-time submarine manual override console
   const ov = state.overrides;
   const r = state.power.reactor;
-  const freqs = [...new Set(state.enemies.active.filter((e) => e.shieldFreqHz > 0).map((e) => e.shieldFreqHz))];
+  const freqs = [...new Set(state.enemies.active.filter((e) => e.shieldFreqHz > 0 && (e.layers?.shield || 0) > 0).map((e) => e.shieldFreqHz))];
+  const mismatchedFreqs = freqs.filter((hz) => Math.abs(hz - ov.shieldFreqHz) > 300);
+  const shieldWarn = mismatchedFreqs.length
+    ? `<div class="inline-warn"><strong>SHIELD MISMATCH (&gt;300 Hz):</strong> Active shielded enemy at ${mismatchedFreqs.map((hz) => `${hz} Hz`).join(', ')} vs tuned ${ov.shieldFreqHz} Hz — non-EMP shots will bounce &amp; recharge shields!</div>`
+    : '';
   body.innerHTML = `
+    <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.overrides)}</div>
+    ${shieldWarn}
     <div class="panel-card">
       <div class="card-title">RADAR &amp; SHIELD HARMONICS</div>
       <div class="slider-row">

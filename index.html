@@ -75,6 +75,7 @@
       </div>
 
       <div class="top-group save-controls">
+        <button id="btn-manual-top" class="ctrl-btn sm" title="Open Field Manual (H)">? MANUAL</button>
         <button id="btn-mute" class="ctrl-btn sm" title="Mute/Unmute Web Audio (M)">SFX</button>
         <button id="btn-save" class="ctrl-btn sm" title="Save to localStorage">SAVE</button>
         <button id="btn-load" class="ctrl-btn sm" title="Load from localStorage">LOAD</button>
@@ -121,13 +122,17 @@
           DRAWER ▸
         </button>
         <div id="unlock-banner" class="unlock-banner hidden"></div>
+        <div id="guide-toast" class="guide-toast hidden" role="status" aria-live="polite"></div>
       </main>
 
       <!-- Right Collapsible 10-Tab Command Drawer -->
       <aside id="right-drawer">
         <div class="drawer-header">
           <span>COMMAND DECK</span>
-          <span class="hint">[TAB] cycle · [B] grid</span>
+          <div class="drawer-header-right">
+            <span class="hint">[TAB] cycle · [B] grid</span>
+            <button id="btn-drawer-help" class="ctrl-btn xs" title="Open Field Manual section for this tab">?</button>
+          </div>
         </div>
         <div id="drawer-tabs" class="tab-grid"></div>
         <div id="drawer-tab-body" class="drawer-body"></div>
@@ -150,6 +155,75 @@
           <button id="btn-endgame-endless" class="ctrl-btn active hidden">CONTINUE ENDLESS</button>
           <button id="btn-endgame-restart" class="ctrl-btn">RESTART SITE</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Incident Memo Popup Modal -->
+    <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+      <div class="modal-card guide-modal-card" id="guide-modal-card">
+        <div class="guide-modal-head">
+          <div>
+            <div class="guide-form-code" id="guide-modal-code">FORM SYS-00</div>
+            <div class="modal-title guide-title" id="guide-modal-title">INCIDENT MEMO</div>
+          </div>
+          <div class="guide-badges">
+            <span class="badge hidden" id="guide-modal-grace">GRACE WAVE</span>
+            <span class="badge" id="guide-modal-queue">1/1</span>
+          </div>
+        </div>
+        <div class="guide-section">
+          <div class="guide-sec-lbl">WHAT HAPPENED</div>
+          <div class="guide-sec-txt" id="guide-modal-what"></div>
+        </div>
+        <div class="guide-section">
+          <div class="guide-sec-lbl">WHY IT HAPPENED</div>
+          <div class="guide-sec-txt" id="guide-modal-why"></div>
+        </div>
+        <div class="guide-section guide-section-fix">
+          <div class="guide-sec-lbl">HOW TO FIX</div>
+          <div class="guide-sec-txt" id="guide-modal-fix"></div>
+        </div>
+        <div class="guide-meta-line" id="guide-modal-meta"></div>
+        <div class="guide-toggles">
+          <label class="unlock-toggle">
+            <input type="checkbox" id="chk-guide-autopause" checked />
+            Auto-Pause on Incident
+          </label>
+          <label class="unlock-toggle">
+            <input type="checkbox" id="chk-guide-enabled" checked />
+            Popups Enabled
+          </label>
+        </div>
+        <div class="btn-row">
+          <button id="btn-guide-jump" class="ctrl-btn active hidden">JUMP</button>
+          <button id="btn-guide-manual" class="ctrl-btn">OPEN MANUAL</button>
+          <button id="btn-guide-dismiss" class="ctrl-btn good-active">DISMISS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabbed Field Manual Reference Modal -->
+    <div id="manual-modal" class="modal-backdrop manual-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="manual-modal-title">
+      <div class="modal-card manual-modal-card">
+        <div class="manual-head">
+          <div>
+            <div class="guide-form-code">OVERCOMPLICATED TD · TECHNICAL MANUAL REV 6.0</div>
+            <div class="modal-title" id="manual-modal-title">FIELD MANUAL</div>
+          </div>
+          <div class="manual-head-actions">
+            <label class="unlock-toggle">
+              <input type="checkbox" id="chk-manual-enabled" checked />
+              Popups
+            </label>
+            <label class="unlock-toggle">
+              <input type="checkbox" id="chk-manual-autopause" checked />
+              Auto-Pause
+            </label>
+            <button id="btn-manual-close" class="ctrl-btn sm">CLOSE [ESC]</button>
+          </div>
+        </div>
+        <div id="manual-tabs" class="manual-tabs"></div>
+        <div id="manual-body" class="manual-body"></div>
       </div>
     </div>
   </div>

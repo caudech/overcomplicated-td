@@ -773,7 +773,7 @@ export const TIER_BRIEFING_BULLETS = {
       'Z-1 Subterranean mains and coolant pipes are now live; assign a free Janitor/Mechanic.'
     ],
     jumps: [
-      { label: 'HR/STAFF', tab: 'hr', overlay: 'thermal', z: 0 },
+      { label: 'HR / THERMAL', tab: 'hr', overlay: 'thermal', z: 0 },
       { label: 'Z-1 LOAD', tab: 'intel', overlay: 'load', z: -1 }
     ]
   },

@@ -109,6 +109,7 @@ let selectedDroneItem = 'fmj';
 let lastTabRendered = null;
 let lastStructuralKey = '';
 let manualOpen = false;
+let manualAutoPaused = false;
 let activeManualTab = 'ammo';
 let incidentLogFilter = 'all';
 let lastGuideModalKey = '';
@@ -139,7 +140,14 @@ const DRAWER_TO_MANUAL_TAB = {
 };
 
 export function openFieldManual(tabOrDrawerId) {
-  manualOpen = true;
+  const s = getStateRef?.();
+  if (!manualOpen) {
+    manualOpen = true;
+    if (s && s.guides?.autoPause !== false && !s.meta.paused && s.meta.gameStatus === 'playing' && !s.guides?.activeModal) {
+      s.meta.paused = true;
+      manualAutoPaused = true;
+    }
+  }
   if (tabOrDrawerId) {
     if (MANUAL_TABS.some((t) => t.id === tabOrDrawerId)) {
       activeManualTab = tabOrDrawerId;
@@ -147,13 +155,24 @@ export function openFieldManual(tabOrDrawerId) {
       activeManualTab = DRAWER_TO_MANUAL_TAB[tabOrDrawerId];
     }
   }
-  const s = getStateRef?.();
-  if (s) renderFieldManual(s, true);
+  if (s) {
+    renderFieldManual(s, true);
+    syncHud(s);
+  }
 }
 
 export function closeFieldManual() {
+  if (!manualOpen) return;
   manualOpen = false;
   els.manualModal?.classList.add('hidden');
+  const s = getStateRef?.();
+  if (manualAutoPaused) {
+    manualAutoPaused = false;
+    if (s && s.meta.paused && s.meta.gameStatus === 'playing' && !s.guides?.activeModal) {
+      s.meta.paused = false;
+    }
+  }
+  if (s) syncHud(s);
 }
 
 export function toggleFieldManual(tabOrDrawerId) {
@@ -374,6 +393,7 @@ export function initHud(getState, actions) {
     hudWave: document.getElementById('hud-wave'),
     hudWaveTimer: document.getElementById('hud-wave-timer'),
     hudHq: document.getElementById('hud-hq'),
+    hudKills: document.getElementById('hud-kills'),
     hudClock: document.getElementById('hud-clock'),
     hudSeason: document.getElementById('hud-season'),
     hudWeather: document.getElementById('hud-weather'),
@@ -627,6 +647,7 @@ export function updateHud(state) {
   els.hudWaveTimer.textContent = state.meta.waveActive ? 'LIVE' : `${Math.ceil(state.meta.waveTimer)}s`;
   els.hudHq.textContent = String(Math.round(state.hq.integrity));
   els.hudHq.className = `val ${state.hq.integrity > 500 ? 'green' : state.hq.integrity > 250 ? 'amber' : 'crimson'}`;
+  if (els.hudKills) els.hudKills.textContent = String(state.enemies.totalKills || 0);
 
   for (const id of RESOURCE_ORDER) {
     const el = document.getElementById(`res-${id}`);

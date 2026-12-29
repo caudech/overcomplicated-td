@@ -431,17 +431,19 @@ function popNextGuideModal(s) {
   return true;
 }
 
-function enqueueGuide(s, guideId, { eventData = null, sector = 'SYS', tick = s.meta.tick, force = false } = {}) {
+function enqueueGuide(s, guideId, { eventData = null, sector = 'SYS', tick = s.meta.tick, force = false, recordSeen = true } = {}) {
   const def = INCIDENT_GUIDES[guideId];
   if (!def) return false;
   const g = ensureGuidesState(s);
   if (!force && !g.enabled) return false;
   if (!force && g.seen[guideId]) return false;
 
-  if (!g.seen[guideId]) {
-    g.seen[guideId] = true;
+  if (recordSeen) {
+    if (!g.seen[guideId]) {
+      g.seen[guideId] = true;
+    }
+    g.seenOrder = [guideId, ...g.seenOrder.filter((id) => id !== guideId)];
   }
-  g.seenOrder = [guideId, ...g.seenOrder.filter((id) => id !== guideId)];
 
   if (def.mode === 'toast') {
     g.activeToast = {
@@ -690,7 +692,7 @@ const actions = {
   reopenGuideFromLog: (guideId) => {
     if (!INCIDENT_GUIDES[guideId]) return;
     closeFieldManual();
-    enqueueGuide(state, guideId, { sector: 'LOG', tick: state.meta.tick, force: true });
+    enqueueGuide(state, guideId, { sector: 'LOG', tick: state.meta.tick, force: true, recordSeen: false });
     syncHud(state);
     updateHud(state);
   },

@@ -110,6 +110,7 @@ let lastTabRendered = null;
 let lastStructuralKey = '';
 let manualOpen = false;
 let activeManualTab = 'ammo';
+let incidentLogFilter = 'all';
 let lastGuideModalKey = '';
 let lastGuideToastKey = '';
 let lastManualKey = '';
@@ -121,7 +122,7 @@ const MANUAL_TABS = [
   { id: 'power', label: 'Power & Nuclear' },
   { id: 'reactions', label: 'Reactions & Enemies' },
   { id: 'hr_legal', label: 'HR, Legal & Spies' },
-  { id: 'log', label: 'Incident Log' }
+  { id: 'log', label: 'All Incidents' }
 ];
 
 const DRAWER_TO_MANUAL_TAB = {
@@ -835,7 +836,7 @@ function renderFieldManual(state, force = false) {
   }
 
   const seenOrder = state.guides?.seenOrder || [];
-  const key = `${activeManualTab}|${seenOrder.length}|${state.guides?.enabled}|${state.guides?.autoPause}`;
+  const key = `${activeManualTab}|${incidentLogFilter}|${seenOrder.length}|${state.guides?.enabled}|${state.guides?.autoPause}`;
   if (!force && key === lastManualKey) return;
   lastManualKey = key;
 
@@ -1013,28 +1014,48 @@ function renderFieldManual(state, force = false) {
     return;
   }
 
-  // Incident Log tab
+  // All Incidents / Incident Log tab — shows all 49 memos unlocked for browsing
+  const allIds = Object.keys(INCIDENT_GUIDES);
+  const seenSet = new Set(seenOrder);
+  const listIds = incidentLogFilter === 'seen' ? seenOrder : allIds;
   body.innerHTML = `
-    <div class="btn-row" style="align-items:center; justify-content:space-between;">
-      <span class="help-line">Previously triggered Incident Memos (${seenOrder.length}/${Object.keys(INCIDENT_GUIDES).length}). Click any row to reopen it.</span>
+    <div class="btn-row" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:4px;">
+        <button class="ctrl-btn xs ${incidentLogFilter === 'all' ? 'active' : ''}" id="btn-log-all">ALL (${allIds.length})</button>
+        <button class="ctrl-btn xs ${incidentLogFilter === 'seen' ? 'active' : ''}" id="btn-log-seen">SEEN (${seenOrder.length})</button>
+        <span class="help-line" style="margin-left:4px;">Previewing here does not dismiss first-time in-game alerts.</span>
+      </div>
       <button class="ctrl-btn sm danger-btn" id="btn-reset-seen-guides" style="flex:0 0 auto;">Reset Seen Popups</button>
     </div>
-    ${seenOrder.length === 0
-      ? '<div class="empty-msg">No Incident Memos recorded yet. As unexpected mechanics trigger during play, they are logged here for reference.</div>'
-      : seenOrder.map((id) => {
+    ${listIds.length === 0
+      ? '<div class="empty-msg">No Incident Memos triggered yet. Switch to ALL to browse every memo.</div>'
+      : listIds.map((id) => {
           const g = INCIDENT_GUIDES[id];
           if (!g) return '';
+          const seen = seenSet.has(id);
           return `
             <div class="manual-log-row sev-${g.severity || 'warn'}">
               <div>
-                <div class="guide-form-code">${esc(g.code)} · ${g.mode.toUpperCase()}</div>
+                <div class="guide-form-code">${esc(g.code)} · ${g.mode.toUpperCase()} · ${seen ? '<span class="green">SEEN</span>' : '<span class="dim">UNSEEN</span>'}</div>
                 <strong>${esc(g.title)}</strong>
-                <div class="help-line">${esc(g.what)}</div>
+                <div class="help-line"><strong>WHAT:</strong> ${esc(g.what)}</div>
+                <div class="help-line"><strong>WHY:</strong> ${esc(g.why)}</div>
+                <div class="help-line"><strong>FIX:</strong> ${esc(g.fix)}</div>
               </div>
-              <button class="ctrl-btn xs" data-reopen-guide="${esc(id)}">OPEN</button>
+              <button class="ctrl-btn xs" data-reopen-guide="${esc(id)}" style="flex-shrink:0;">OPEN</button>
             </div>`;
         }).join('')}`;
 
+  body.querySelector('#btn-log-all')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    incidentLogFilter = 'all';
+    renderFieldManual(getStateRef(), true);
+  });
+  body.querySelector('#btn-log-seen')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    incidentLogFilter = 'seen';
+    renderFieldManual(getStateRef(), true);
+  });
   body.querySelector('#btn-reset-seen-guides')?.addEventListener('click', () => {
     playSfx('uiClick');
     actionsRef.resetSeenGuides();

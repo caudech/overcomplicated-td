@@ -13,6 +13,7 @@ import {
 } from '../config/data.js';
 import { getTile, tileIndex } from '../sim/world.js';
 import { OVERLAY_GATES, isUnlocked } from '../sim/unlocks.js';
+import { t, td } from '../i18n/index.js';
 import {
   MUTED_SURFACES,
   getSprites,
@@ -1059,22 +1060,22 @@ function drawStructure(ctx, sprites, state, s, tower, cx, cy, zoom, animTime, ac
     badge = `BIOS ${Math.ceil(s.meta?.biosRebootTimer || tower?.biosRebootTimer || 1)}s`;
     badgeColor = '#f43f5e';
   } else if (jamOrMelt) {
-    badge = tower?.melted ? 'MELTED' : 'JAMMED';
+    badge = tower?.melted ? t('rnd.melted', 'MELTED') : t('rnd.jammed', 'JAMMED');
     badgeColor = '#f43f5e';
   } else if (strikeHit) {
-    badge = 'STRIKE';
+    badge = t('rnd.strike', 'STRIKE');
     badgeColor = '#facc15';
   } else if (s.type === 'diesel_gen' && (s.meta?.fuelCount || 0) <= 0) {
-    badge = 'NO FUEL';
+    badge = t('rnd.noFuel', 'NO FUEL');
     badgeColor = '#f43f5e';
   } else if (s.type === 'wind_turbine' && s.meta?.bladesSheared) {
-    badge = 'SHEARED';
+    badge = t('rnd.sheared', 'SHEARED');
     badgeColor = '#f43f5e';
   } else if (nucHot) {
     badge = `${Math.round(s.tempC)}°C`;
     badgeColor = s.tempC >= 950 ? '#f43f5e' : '#f97316';
   } else if (isUnlocked(state, 'coolantPipes') && s.type === 'pipe' && s.meta?.leaking) {
-    badge = 'LEAK';
+    badge = t('rnd.leak', 'LEAK');
     badgeColor = '#38bdf8';
   }
 
@@ -1113,7 +1114,7 @@ function drawSpawnPortal(ctx, sprites, spawn, world, camera, width, height, anim
   ctx.fillStyle = '#fda4af';
   ctx.font = `bold ${Math.max(9, Math.round(10 * camera.zoom))}px monospace`;
   ctx.textAlign = 'center';
-  ctx.fillText('SPAWN', p.sx, p.sy - 12 * camera.zoom);
+  ctx.fillText(t('rnd.spawn', 'SPAWN'), p.sx, p.sy - 12 * camera.zoom);
 }
 
 function drawFlowArrow(ctx, cx, cy, dx, dy, zoom) {
@@ -1163,7 +1164,7 @@ function drawOverlayLegend(ctx, state, width, height) {
   ctx.fillStyle = '#e2e8f0';
   ctx.font = 'bold 11px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`OVERLAY: ${def.label}`, x + 10, y + 17);
+  ctx.fillText(t('rnd.overlay', 'OVERLAY: {label}', { label: td('overlays', def.id, 'label', def.label) }), x + 10, y + 17);
 
   if (overlayId === 'adaptation') {
     const shares = state.world.adaptationProfile.damageShares;
@@ -1183,11 +1184,14 @@ function drawOverlayLegend(ctx, state, width, height) {
     }
     const gears = state.world.adaptationProfile.activeGears || [];
     const nextGear = gears.length > 0
-      ? gears.map((gid) => ADAPTATION_GEAR.find((g) => g.id === gid)?.label || gid).join(', ')
-      : 'None (wave 1)';
+      ? gears.map((gid) => {
+          const gDef = ADAPTATION_GEAR.find((g) => g.id === gid);
+          return gDef ? td('adaptationGear', gid, 'label', gDef.label) : gid;
+        }).join(', ')
+      : t('rnd.noneWave1', 'None (wave 1)');
     ctx.fillStyle = '#facc15';
     ctx.font = '10px monospace';
-    ctx.fillText(`Active: ${nextGear.slice(0, 32)}`, x + 10, y + boxH - 8);
+    ctx.fillText(t('rnd.active', 'Active: {list}', { list: nextGear.slice(0, 32) }), x + 10, y + boxH - 8);
   } else {
     const grad = ctx.createLinearGradient(x + 10, 0, x + boxW - 10, 0);
     def.stops.forEach((c, idx) => grad.addColorStop(idx / Math.max(1, def.stops.length - 1), c));
@@ -1198,9 +1202,9 @@ function drawOverlayLegend(ctx, state, width, height) {
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '10px monospace';
-    ctx.fillText('LOW', x + 10, y + 48);
+    ctx.fillText(t('rnd.low', 'LOW'), x + 10, y + 48);
     ctx.textAlign = 'right';
-    ctx.fillText(def.unit ? `HIGH (${def.unit})` : 'HIGH', x + boxW - 10, y + 48);
+    ctx.fillText(def.unit ? `${t('rnd.high', 'HIGH')} (${def.unit})` : t('rnd.high', 'HIGH'), x + boxW - 10, y + 48);
   }
   ctx.restore();
 }
@@ -1598,7 +1602,7 @@ function drawPlanningQueue(ctx, state, width, height, xray) {
     ctx.fillStyle = '#bae6fd';
     ctx.font = `bold ${Math.max(8, Math.round(9 * camera.zoom))}px monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText((order.kind || 'PLAN').toUpperCase().slice(0, 5), p.sx, p.sy + 3 * camera.zoom);
+    ctx.fillText((order.kind || t('rnd.plan', 'PLAN')).toUpperCase().slice(0, 5), p.sx, p.sy + 3 * camera.zoom);
   }
   ctx.restore();
 }
@@ -2045,7 +2049,7 @@ export function renderWorld(ctx, state, width, height, animTime) {
     ctx.fillStyle = wDef.color;
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`WX: ${wDef.label.toUpperCase()}`, 16, 53);
+    ctx.fillText(t('rnd.wx', 'WX: {label}', { label: td('weather', wDef.id, 'label', wDef.label).toUpperCase() }), 16, 53);
     ctx.restore();
   }
 

@@ -119,6 +119,21 @@ html, body {
   border-radius: 2px;
   cursor: pointer;
 }
+.lang-btn {
+  min-width: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+html[lang="vi"] .tab-btn {
+  font-size: 8.5px;
+  padding: 4px 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[lang="vi"] .overlay-btn {
+  font-size: 9px;
+}
 .ctrl-select:focus { outline: none; border-color: var(--border-bright); }
 .ctrl-select.full { width: 100%; }
 

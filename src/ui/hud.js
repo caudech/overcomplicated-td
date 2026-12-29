@@ -75,6 +75,20 @@ import {
   isUnlocked,
   unlockTier
 } from '../sim/unlocks.js';
+import {
+  applyDomTranslations,
+  onLangChange,
+  t,
+  tBranch,
+  tDmgType,
+  tGuide,
+  tLegalTier,
+  tManualIntro,
+  tMessage,
+  tTierBrief,
+  td,
+  toggleLang
+} from '../i18n/index.js';
 
 export const DRAWER_TABS = [
   { id: 'build', label: 'Build' },
@@ -185,7 +199,7 @@ export function isFieldManualOpen() {
 }
 
 function fmtCost(cost) {
-  if (!cost) return 'Free';
+  if (!cost) return t('common.free', 'Free');
   const parts = [];
   if (cost.credits) parts.push(`$${cost.credits}`);
   if (cost.scrapIron) parts.push(`${cost.scrapIron}Fe`);
@@ -193,7 +207,40 @@ function fmtCost(cost) {
   if (cost.enrichedUranium) parts.push(`${cost.enrichedUranium}U`);
   if (cost.coolantL) parts.push(`${cost.coolantL}L`);
   if (cost.liquidNitrogenL) parts.push(`${cost.liquidNitrogenL}LN2`);
-  return parts.join(' ') || 'Free';
+  return parts.join(' ') || t('common.free', 'Free');
+}
+
+function getTabLabel(id) {
+  const def = DRAWER_TABS.find((x) => x.id === id);
+  return t(`tab.${id}`, def ? def.label : id);
+}
+
+function getManualTabLabel(id) {
+  const def = MANUAL_TABS.find((x) => x.id === id);
+  return t(`mtab.${id}`, def ? def.label : id);
+}
+
+function getDirName(rot) {
+  const idx = ((rot % 4) + 4) % 4;
+  const keys = ['east', 'south', 'west', 'north'];
+  return t(`common.${keys[idx]}`, DIR_NAMES[idx]);
+}
+
+function buildManualTabs() {
+  if (!els.manualTabs) return;
+  els.manualTabs.innerHTML = '';
+  for (const tab of MANUAL_TABS) {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn';
+    btn.dataset.manualTab = tab.id;
+    btn.textContent = getManualTabLabel(tab.id);
+    btn.addEventListener('click', () => {
+      playSfx('uiClick');
+      activeManualTab = tab.id;
+      renderFieldManual(getStateRef(), true);
+    });
+    els.manualTabs.appendChild(btn);
+  }
 }
 
 function formatHour(h) {
@@ -231,7 +278,7 @@ function buildStaticBars() {
     const def = RESOURCES[id];
     const chip = document.createElement('div');
     chip.className = 'res-chip';
-    chip.title = `${def.label} (${def.unit})`;
+    chip.title = `${td('resources', id, 'label', def.label)} (${def.unit})`;
     chip.innerHTML = `<span class="res-abbr" style="color:${def.color}">${def.abbr}</span><span id="res-${id}">0</span>`;
     els.resourcesBar.appendChild(chip);
   }
@@ -252,18 +299,18 @@ function buildStaticBars() {
 
   // Z-Layer buttons
   const zItems = [
-    { value: 2, label: 'Z+2 AIR', key: '4' },
-    { value: 1, label: 'Z+1 ELEV', key: '3' },
-    { value: 0, label: 'Z0 GND', key: '2' },
-    { value: -1, label: 'Z-1 SUB', key: '1' },
-    { value: 'xray', label: 'X-RAY ALL Z-LAYERS', key: '0', cls: 'z-btn-xray' }
+    { value: 2, label: t('z.2', 'Z+2 AIR'), key: '4' },
+    { value: 1, label: t('z.1', 'Z+1 ELEV'), key: '3' },
+    { value: 0, label: t('z.0', 'Z0 GND'), key: '2' },
+    { value: -1, label: t('z.-1', 'Z-1 SUB'), key: '1' },
+    { value: 'xray', label: t('z.xray', 'X-RAY ALL Z-LAYERS'), key: '0', cls: 'z-btn-xray' }
   ];
   els.zLayerButtons.innerHTML = '';
   for (const item of zItems) {
     const btn = document.createElement('button');
     btn.className = `ctrl-btn sm ${item.cls || ''}`;
     btn.dataset.z = String(item.value);
-    btn.title = `${item.label} (Key ${item.key})`;
+    btn.title = `${item.label} ${t('z.keyHint', '(Key {key})', { key: item.key })}`;
     btn.textContent = item.label;
     btn.addEventListener('click', () => {
       playSfx('uiClick');
@@ -278,8 +325,8 @@ function buildStaticBars() {
     const btn = document.createElement('button');
     btn.className = 'overlay-btn';
     btn.dataset.overlay = ov.id;
-    btn.title = ov.desc;
-    btn.innerHTML = `<span>${ov.label}</span><span class="overlay-tag">${ov.short}</span>`;
+    btn.title = td('overlays', ov.id, 'desc', ov.desc);
+    btn.innerHTML = `<span>${esc(td('overlays', ov.id, 'label', ov.label))}</span><span class="overlay-tag">${ov.short}</span>`;
     btn.addEventListener('click', () => {
       playSfx('uiClick');
       actionsRef.setOverlay(ov.id);
@@ -293,7 +340,7 @@ function buildStaticBars() {
     const btn = document.createElement('button');
     btn.className = 'tab-btn';
     btn.dataset.tab = tab.id;
-    btn.textContent = tab.label;
+    btn.textContent = getTabLabel(tab.id);
     btn.addEventListener('click', () => {
       playSfx('uiClick');
       setDrawerTab(tab.id);
@@ -326,7 +373,7 @@ export function toggleDrawer() {
   const state = getStateRef();
   state.meta.drawerOpen = !state.meta.drawerOpen;
   els.rightDrawer.classList.toggle('collapsed', !state.meta.drawerOpen);
-  els.btnToggleDrawer.textContent = state.meta.drawerOpen ? 'DRAWER ▸' : '◂ DRAWER';
+  els.btnToggleDrawer.textContent = state.meta.drawerOpen ? t('vp.drawerOpen', 'DRAWER ▸') : t('vp.drawerClosed', '◂ DRAWER');
   actionsRef.onResize();
 }
 
@@ -347,6 +394,7 @@ export function initHud(getState, actions) {
     btnPause: document.getElementById('btn-pause'),
     btnPlan: document.getElementById('btn-plan'),
     btnMute: document.getElementById('btn-mute'),
+    btnLang: document.getElementById('btn-lang'),
     btnManualTop: document.getElementById('btn-manual-top'),
     btnDrawerHelp: document.getElementById('btn-drawer-help'),
     guideToast: document.getElementById('guide-toast'),
@@ -407,7 +455,30 @@ export function initHud(getState, actions) {
     btnEndgameRestart: document.getElementById('btn-endgame-restart')
   };
 
+  applyDomTranslations();
   buildStaticBars();
+  buildManualTabs();
+
+  els.btnLang?.addEventListener('click', () => {
+    playSfx('uiClick');
+    toggleLang();
+  });
+
+  onLangChange(() => {
+    const st = getStateRef();
+    lastStructuralKey = '';
+    lastGuideModalKey = '';
+    lastGuideToastKey = '';
+    lastManualKey = '';
+    lastUnlockBannerKey = '';
+    buildStaticBars();
+    buildManualTabs();
+    els.btnToggleDrawer.textContent = st.meta.drawerOpen ? t('vp.drawerOpen', 'DRAWER ▸') : t('vp.drawerClosed', '◂ DRAWER');
+    syncHud(st);
+    updateHud(st);
+    renderActiveTab(st, true);
+    if (manualOpen) renderFieldManual(st, true);
+  });
 
   // Top bar listeners
   els.presetSelect.addEventListener('change', () => actionsRef.loadPreset(els.presetSelect.value, els.modeSelect?.value));
@@ -461,21 +532,6 @@ export function initHud(getState, actions) {
     if (def) actionsRef.jumpFromGuide(def, cur.eventData, false);
   });
 
-  if (els.manualTabs) {
-    els.manualTabs.innerHTML = '';
-    for (const tab of MANUAL_TABS) {
-      const btn = document.createElement('button');
-      btn.className = 'tab-btn';
-      btn.dataset.manualTab = tab.id;
-      btn.textContent = tab.label;
-      btn.addEventListener('click', () => {
-        playSfx('uiClick');
-        activeManualTab = tab.id;
-        renderFieldManual(getStateRef(), true);
-      });
-      els.manualTabs.appendChild(btn);
-    }
-  }
   els.gfxQuality?.addEventListener('change', () => {
     setGraphicsSettings({ quality: els.gfxQuality.value });
     playSfx('uiClick');
@@ -533,10 +589,10 @@ export function syncHud(state) {
   els.presetSelect.value = state.meta.presetId;
   if (els.modeSelect) els.modeSelect.value = state.gameMode || 'progressive';
   els.btnPause.classList.toggle('warn-active', state.meta.paused);
-  els.btnPause.textContent = state.meta.paused ? 'RESUME' : 'PAUSE';
+  els.btnPause.textContent = state.meta.paused ? t('top.resume', 'RESUME') : t('top.pause', 'PAUSE');
   els.btnPlan.classList.toggle('active', state.meta.planningMode);
   els.btnMute.classList.toggle('warn-active', isMuted());
-  els.btnMute.textContent = isMuted() ? 'MUTE' : 'SFX';
+  els.btnMute.textContent = isMuted() ? t('top.mute', 'MUTE') : t('top.sfx', 'SFX');
   const gfx = getGraphicsSettings();
   if (els.gfxQuality) els.gfxQuality.value = gfx.quality;
   if (els.btnShake) els.btnShake.classList.toggle('active', gfx.cameraShake);
@@ -579,7 +635,7 @@ export function syncHud(state) {
   for (const btn of els.drawerTabs.querySelectorAll('button')) {
     const gate = TAB_GATES[btn.dataset.tab];
     const locked = gate && !isUnlocked(state, gate.flag);
-    const baseLabel = DRAWER_TABS.find((t) => t.id === btn.dataset.tab)?.label || btn.dataset.tab;
+    const baseLabel = getTabLabel(btn.dataset.tab);
     btn.classList.toggle('active', btn.dataset.tab === state.meta.activeDrawerTab);
     btn.classList.toggle('locked-ctrl', Boolean(locked));
     btn.textContent = locked ? `🔒${baseLabel}` : baseLabel;
@@ -609,7 +665,7 @@ export function syncHud(state) {
   }
   const toolTag = state.meta.activeTool !== 'inspect' ? ` · ${state.meta.activeTool.toUpperCase()}` : '';
   const modeTag = state.gameMode === 'progressive' ? `T${state.unlocks?.currentTier ?? 0} · ` : '';
-  els.modeText.textContent = `${modeTag}${state.meta.planningMode ? 'PLAN' : state.meta.paused ? 'PAUSED' : `LIVE ${state.meta.speed}x`} · ${zLabel}${toolTag}`;
+  els.modeText.textContent = `${modeTag}${state.meta.planningMode ? t('vp.plan', 'PLAN') : state.meta.paused ? t('vp.paused', 'PAUSED') : `${t('vp.live', 'LIVE')} ${state.meta.speed}x`} · ${zLabel}${toolTag}`;
 
   // Non-blocking Unlock Briefing Banner
   renderUnlockBanner(state);
@@ -623,18 +679,18 @@ export function syncHud(state) {
   if (state.meta.gameStatus === 'victory' || state.meta.gameStatus === 'defeat') {
     els.endgameModal.classList.remove('hidden');
     const isWin = state.meta.gameStatus === 'victory';
-    els.endgameTitle.textContent = isWin ? 'VICTORY — COMPLIANCE ACHIEVED' : 'DEFEAT — SYSTEMIC COLLAPSE';
+    els.endgameTitle.textContent = isWin ? t('end.victory', 'VICTORY — COMPLIANCE ACHIEVED') : t('end.defeat', 'DEFEAT — SYSTEMIC COLLAPSE');
     els.endgameTitle.className = `modal-title ${isWin ? 'green' : 'crimson'}`;
     els.endgameReason.textContent = isWin
-      ? `Survived Wave ${MAX_WAVES} solvent, reactor intact, and EPA compliance satisfied.`
-      : (state.meta.defeatReason || 'Critical operational failure.');
+      ? t('end.victoryBody', 'Survived Wave {wave} solvent, reactor intact, and EPA compliance satisfied.', { wave: MAX_WAVES })
+      : tMessage(state.meta.defeatReason || t('end.defeatFallback', 'Critical operational failure.'));
     els.endgameStats.innerHTML = [
-      ['Wave Reached', String(state.meta.wave)],
-      ['HQ Integrity', `${Math.round(state.hq.integrity)}/${state.hq.maxIntegrity}`],
-      ['Credits', `$${Math.round(state.resources.credits)}`],
-      ['Kills', String(state.enemies.totalKills || 0)],
-      ['Fines Paid', `$${state.bureaucracy.finesTotal}`],
-      ['Tech Unlocked', `${state.tech.unlocked.length}/${TECH_TREE.length}`]
+      [t('end.waveReached', 'Wave Reached'), String(state.meta.wave)],
+      [t('end.hqIntegrity', 'HQ Integrity'), `${Math.round(state.hq.integrity)}/${state.hq.maxIntegrity}`],
+      [t('end.credits', 'Credits'), `$${Math.round(state.resources.credits)}`],
+      [t('end.kills', 'Kills'), String(state.enemies.totalKills || 0)],
+      [t('end.finesPaid', 'Fines Paid'), `$${state.bureaucracy.finesTotal}`],
+      [t('end.techUnlocked', 'Tech Unlocked'), `${state.tech.unlocked.length}/${TECH_TREE.length}`]
     ].map(([k, v]) => `<div class="kv-k">${k}</div><div class="kv-v">${v}</div>`).join('');
     els.btnEndgameEndless.classList.toggle('hidden', !isWin);
   } else {
@@ -644,7 +700,7 @@ export function syncHud(state) {
 
 export function updateHud(state) {
   els.hudWave.textContent = `${state.meta.wave}/${MAX_WAVES}`;
-  els.hudWaveTimer.textContent = state.meta.waveActive ? 'LIVE' : `${Math.ceil(state.meta.waveTimer)}s`;
+  els.hudWaveTimer.textContent = state.meta.waveActive ? t('vp.live', 'LIVE') : `${Math.ceil(state.meta.waveTimer)}s`;
   els.hudHq.textContent = String(Math.round(state.hq.integrity));
   els.hudHq.className = `val ${state.hq.integrity > 500 ? 'green' : state.hq.integrity > 250 ? 'amber' : 'crimson'}`;
   if (els.hudKills) els.hudKills.textContent = String(state.enemies.totalKills || 0);
@@ -654,30 +710,30 @@ export function updateHud(state) {
     if (el) el.textContent = String(Math.round(state.resources[id] ?? 0));
   }
 
-  const t = state.world.time;
+  const time = state.world.time;
   const w = state.world.weather;
-  const season = SEASONS[t.seasonIndex] || SEASONS[0];
+  const season = SEASONS[time.seasonIndex] || SEASONS[0];
   const wDef = WEATHER_TYPES[w.type] || WEATHER_TYPES.clear;
-  els.hudClock.textContent = `D${t.day} ${formatHour(t.hour)}`;
-  els.hudSeason.textContent = season.label.slice(0, 3).toUpperCase();
+  els.hudClock.textContent = `D${time.day} ${formatHour(time.hour)}`;
+  els.hudSeason.textContent = td('seasons', season.id, 'short', season.label.slice(0, 3).toUpperCase());
   els.hudSeason.style.color = season.color;
-  els.hudWeather.textContent = wDef.label.toUpperCase();
+  els.hudWeather.textContent = td('weather', wDef.id, 'label', wDef.label).toUpperCase();
   els.hudWeather.style.color = wDef.color;
-  els.hudTemp.textContent = `${t.ambientTempC.toFixed(1)}°C`;
+  els.hudTemp.textContent = `${time.ambientTempC.toFixed(1)}°C`;
   els.hudWind.textContent = `${w.windSpeed.toFixed(1)}m/s`;
 
   const cursor = state.meta.hoveredTile || state.meta.selectedTile;
   const perf = getRenderPerfStats();
   if (cursor) {
     const tile = getTile(state.world, cursor.x, cursor.y, cursor.z);
-    els.vpCursorBadge.textContent = `TILE: (${cursor.x},${cursor.y},Z${cursor.z}) | SEC: ${tile ? tile.sector : '—'} | ELEV: ${tile ? tile.elevation : 0} | ZOOM: ${Math.round(state.camera.zoom * 100)}% | ${perf.fps}fps (${perf.avgDrawMs.toFixed(1)}ms)`;
+    els.vpCursorBadge.textContent = `${t('vp.tileLabel', 'TILE')}: (${cursor.x},${cursor.y},Z${cursor.z}) | ${t('vp.secLabel', 'SEC')}: ${tile ? tile.sector : '—'} | ${t('vp.elevLabel', 'ELEV')}: ${tile ? tile.elevation : 0} | ${t('vp.zoomLabel', 'ZOOM')}: ${Math.round(state.camera.zoom * 100)}% | ${perf.fps}fps (${perf.avgDrawMs.toFixed(1)}ms)`;
   }
 
   // Telemetry Ticker fed from state.events (fallback state.telemetry)
   const feed = (state.events && state.events.length > 0 ? state.events : state.telemetry).slice(-10).reverse();
   els.telemetryLog.innerHTML = feed.map((ev) => {
     const cls = ev.severity === 'crit' ? 'tel-crit' : ev.severity === 'warn' ? 'tel-warn' : ev.severity === 'good' ? 'tel-good' : 'tel-info';
-    return `<span class="tel-item ${cls}"><span class="tel-sec">[${esc(ev.sector)}]</span>${esc(ev.message)}</span>`;
+    return `<span class="tel-item ${cls}"><span class="tel-sec">[${esc(ev.sector)}]</span>${esc(tMessage(ev.message))}</span>`;
   }).join('');
 
   if (!state.meta.drawerOpen) return;
@@ -738,12 +794,14 @@ function drawMarketChart(state) {
   ctx.stroke();
 
   const last = hist[hist.length - 1];
+  const commDef = MARKET_COMMODITIES.find((c) => c.id === selectedCommodityId);
+  const commLabel = commDef ? td('commodities', commDef.id, 'label', commDef.label) : selectedCommodityId;
   ctx.fillStyle = '#e2e8f0';
   ctx.font = 'bold 10px monospace';
-  ctx.fillText(`${selectedCommodityId.toUpperCase()}: $${last.toFixed(2)}`, 8, 13);
+  ctx.fillText(`${commLabel.toUpperCase()}: $${last.toFixed(2)}`, 8, 13);
   ctx.fillStyle = '#64748b';
-  ctx.fillText(`HI $${maxP.toFixed(1)}`, w - 68, 13);
-  ctx.fillText(`LO $${minP.toFixed(1)}`, w - 68, h - 4);
+  ctx.fillText(`${t('mkt.hi', 'HI')} $${maxP.toFixed(1)}`, w - 72, 13);
+  ctx.fillText(`${t('mkt.lo', 'LO')} $${minP.toFixed(1)}`, w - 72, h - 4);
 }
 
 function renderGuideModal(state) {
@@ -771,21 +829,21 @@ function renderGuideModal(state) {
   els.guideModal.classList.remove('hidden');
   els.guideModalCard.className = `modal-card guide-modal-card sev-${def.severity || 'warn'}`;
   els.guideModalCode.textContent = def.code;
-  els.guideModalTitle.textContent = def.title;
+  els.guideModalTitle.textContent = tGuide(def.id, 'title', def.title);
   els.guideModalQueue.textContent = `1/${totalQ}`;
   els.guideModalGrace.classList.toggle('hidden', !inGrace);
   els.guideModalGrace.className = `badge badge-grace${inGrace ? '' : ' hidden'}`;
-  els.guideModalGrace.textContent = inGrace ? `GRACE T${def.graceTier}` : '';
-  els.guideModalWhat.textContent = def.what;
-  els.guideModalWhy.textContent = def.why;
-  els.guideModalFix.textContent = def.fix;
+  els.guideModalGrace.textContent = inGrace ? t('guide.grace', 'GRACE T{tier}', { tier: def.graceTier }) : '';
+  els.guideModalWhat.textContent = tGuide(def.id, 'what', def.what);
+  els.guideModalWhy.textContent = tGuide(def.id, 'why', def.why);
+  els.guideModalFix.textContent = tGuide(def.id, 'fix', def.fix);
   const metaParts = [];
-  if (cur.sector) metaParts.push(`Sector ${cur.sector}`);
+  if (cur.sector) metaParts.push(t('guide.metaSector', 'Sector {sector}', { sector: cur.sector }));
   if (cur.eventData && typeof cur.eventData.x === 'number' && typeof cur.eventData.y === 'number') {
-    metaParts.push(`Tile (${Math.round(cur.eventData.x)},${Math.round(cur.eventData.y)})`);
+    metaParts.push(t('guide.metaTile', 'Tile ({x},{y})', { x: Math.round(cur.eventData.x), y: Math.round(cur.eventData.y) }));
   }
-  if (cur.wasAutoPaused) metaParts.push('Sim auto-paused');
-  els.guideModalMeta.textContent = metaParts.join(' · ') || 'Advisory memo — appears once per incident type.';
+  if (cur.wasAutoPaused) metaParts.push(t('guide.metaAutoPaused', 'Sim auto-paused'));
+  els.guideModalMeta.textContent = metaParts.join(' · ') || t('guide.metaFallback', 'Advisory memo — appears once per incident type.');
   if (els.chkGuideAutoPause) els.chkGuideAutoPause.checked = Boolean(g.autoPause);
   if (els.chkGuideEnabled) els.chkGuideEnabled.checked = Boolean(g.enabled);
 
@@ -793,10 +851,10 @@ function renderGuideModal(state) {
   els.btnGuideJump.classList.toggle('hidden', !hasJump);
   if (hasJump) {
     const jParts = [];
-    if (def.jumpTab) jParts.push(DRAWER_TABS.find((t) => t.id === def.jumpTab)?.label || def.jumpTab.toUpperCase());
+    if (def.jumpTab) jParts.push(getTabLabel(def.jumpTab));
     if (def.jumpOverlay && def.jumpOverlay !== 'standard') jParts.push(def.jumpOverlay.toUpperCase());
     if (def.jumpZ !== undefined && def.jumpZ !== null && def.jumpZ !== 0) jParts.push(`Z${def.jumpZ === 'xray' ? 'X' : def.jumpZ > 0 ? `+${def.jumpZ}` : def.jumpZ}`);
-    els.btnGuideJump.textContent = `JUMP: ${jParts.join(' / ')}`;
+    els.btnGuideJump.textContent = `${t('guide.jump', 'JUMP')}: ${jParts.join(' / ')}`;
   }
 }
 
@@ -822,14 +880,14 @@ function renderGuideToast(state) {
   els.guideToast.className = `guide-toast sev-${def.severity || 'warn'}`;
   els.guideToast.innerHTML = `
     <div class="guide-toast-head">
-      <span>${esc(def.title)}</span>
+      <span>${esc(tGuide(def.id, 'title', def.title))}</span>
       <span class="guide-toast-code">${esc(def.code)}</span>
     </div>
-    <div class="guide-toast-body">${esc(def.what)} ${esc(def.fix)}</div>
+    <div class="guide-toast-body">${esc(tGuide(def.id, 'what', def.what))} ${esc(tGuide(def.id, 'fix', def.fix))}</div>
     <div class="guide-toast-actions">
-      ${def.jumpTab ? `<button class="ctrl-btn xs active" id="btn-toast-jump">JUMP</button>` : ''}
-      <button class="ctrl-btn xs" id="btn-toast-manual">MANUAL</button>
-      <button class="ctrl-btn xs" id="btn-toast-dismiss">OK</button>
+      ${def.jumpTab ? `<button class="ctrl-btn xs active" id="btn-toast-jump">${esc(t('guide.jump', 'JUMP'))}</button>` : ''}
+      <button class="ctrl-btn xs" id="btn-toast-manual">${esc(t('guide.toastManual', 'MANUAL'))}</button>
+      <button class="ctrl-btn xs" id="btn-toast-dismiss">${esc(t('common.ok', 'OK'))}</button>
     </div>`;
   els.guideToast.querySelector('#btn-toast-jump')?.addEventListener('click', () => {
     playSfx('uiClick');
@@ -863,19 +921,19 @@ function renderFieldManual(state, force = false) {
 
   const body = els.manualBody;
   if (activeManualTab === 'ammo') {
-    const barrelLabel = Object.fromEntries(TOWER_PARTS.barrels.map((b) => [b.id, b.label]));
+    const barrelLabel = Object.fromEntries(TOWER_PARTS.barrels.map((b) => [b.id, td('parts', b.id, 'label', b.label)]));
     body.innerHTML = `
-      <div class="help-line">All <strong>${AMMO_TYPES.length} ammo cartridges</strong> from <code>data.js</code>. Feeding an incompatible cartridge into a turret barrel triggers a jam or explosive misfire.</div>
+      <div class="help-line">${t('man.ammoIntro', 'All <strong>{count} ammo cartridges</strong> from <code>data.js</code>. Feeding an incompatible cartridge into a turret barrel triggers a jam or explosive misfire.', { count: AMMO_TYPES.length })}</div>
       <table class="manual-table">
         <thead>
-          <tr><th>Ammo</th><th>Dmg Type</th><th>Legal Tier</th><th>DMG / Pen</th><th>Heat / dB</th><th>Compatible Barrels</th></tr>
+          <tr><th>${t('man.colAmmo', 'Ammo')}</th><th>${t('man.colDmgType', 'Dmg Type')}</th><th>${t('man.colLegal', 'Legal Tier')}</th><th>${t('man.colDmgPen', 'DMG / Pen')}</th><th>${t('man.colHeatDb', 'Heat / dB')}</th><th>${t('man.colBarrels', 'Compatible Barrels')}</th></tr>
         </thead>
         <tbody>
           ${AMMO_TYPES.map((a) => `
             <tr>
-              <td><strong style="color:${a.color}">${esc(a.label)}</strong></td>
-              <td>${esc(a.damageType)}</td>
-              <td>${esc(a.legalTier)}</td>
+              <td><strong style="color:${a.color}">${esc(td('ammo', a.id, 'label', a.label))}</strong></td>
+              <td>${esc(tDmgType(a.damageType))}</td>
+              <td>${esc(tLegalTier(a.legalTier))}</td>
               <td>${a.damage} / ${Math.round(a.armorPen * 100)}%</td>
               <td>${a.heatPerShot >= 0 ? '+' : ''}${a.heatPerShot}°C / ${a.noiseDb} dB</td>
               <td>${a.compatibleBarrels.map((bid) => esc(barrelLabel[bid] || bid)).join(', ')}</td>
@@ -887,17 +945,17 @@ function renderFieldManual(state, force = false) {
 
   if (activeManualTab === 'foundations') {
     body.innerHTML = `
-      <div class="help-line">All <strong>${FOUNDATIONS.length} foundation types</strong>. Total 6-part modular turret weight must stay at or below <code>maxLoadTons</code>, and Wet Concrete takes 45s to cure before supporting heavy recoil.</div>
+      <div class="help-line">${t('man.foundIntro', 'All <strong>{count} foundation types</strong>. Total 6-part modular turret weight must stay at or below <code>maxLoadTons</code>, and Wet Concrete takes 45s to cure before supporting heavy recoil.', { count: FOUNDATIONS.length })}</div>
       <table class="manual-table">
         <thead>
-          <tr><th>Foundation</th><th>Max Load</th><th>Cure Time</th><th>Recoil Tol.</th><th>Sonic Fragility</th><th>Cost</th></tr>
+          <tr><th>${t('man.colFound', 'Foundation')}</th><th>${t('man.colMaxLoad', 'Max Load')}</th><th>${t('man.colCure', 'Cure Time')}</th><th>${t('man.colRecoil', 'Recoil Tol.')}</th><th>${t('man.colSonic', 'Sonic Fragility')}</th><th>${t('man.colCost', 'Cost')}</th></tr>
         </thead>
         <tbody>
           ${FOUNDATIONS.map((f) => `
             <tr>
-              <td><strong style="color:${f.color}">${esc(f.label)}</strong></td>
+              <td><strong style="color:${f.color}">${esc(td('foundations', f.id, 'label', f.label))}</strong></td>
               <td>${f.maxLoadTons} t</td>
-              <td>${f.cureTimeSec > 0 ? `${f.cureTimeSec}s -> Cured` : 'Instant'}</td>
+              <td>${f.cureTimeSec > 0 ? t('man.cureInto', '{sec}s -> Cured', { sec: f.cureTimeSec }) : t('man.instant', 'Instant')}</td>
               <td>${Math.round(f.recoilTolerance * 100)}%</td>
               <td>${Math.round(f.sonicFragility * 100)}%</td>
               <td>${esc(fmtCost(f.cost))}</td>
@@ -906,12 +964,12 @@ function renderFieldManual(state, force = false) {
       </table>
       <div class="manual-rule-grid">
         <div class="manual-rule-card">
-          <div class="card-title">OVERLOAD &amp; RECOIL COLLAPSE</div>
-          <p>Mounting a loadout heavier than the tile's foundation collapses the tower into scrap debris. High-recoil barrels (Coilgun, Rifled Heavy) can also crack adjacent wet concrete pads.</p>
+          <div class="card-title">${t('man.overloadTitle', 'OVERLOAD &amp; RECOIL COLLAPSE')}</div>
+          <p>${t('man.overloadBody', "Mounting a loadout heavier than the tile's foundation collapses the tower into scrap debris. High-recoil barrels (Coilgun, Rifled Heavy) can also crack adjacent wet concrete pads.")}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">SONIC FRAGILITY</div>
-          <p>Sonic Horns and resonant waves shatter weak foundations (Wood 80%, Wet Concrete 90%) and Z+1 bridge spans. Use Titanium or Shock-Mounted pads beside heavy sonic rigs.</p>
+          <div class="card-title">${t('man.sonicTitle', 'SONIC FRAGILITY')}</div>
+          <p>${t('man.sonicBody', 'Sonic Horns and resonant waves shatter weak foundations (Wood 80%, Wet Concrete 90%) and Z+1 bridge spans. Use Titanium or Shock-Mounted pads beside heavy sonic rigs.')}</p>
         </div>
       </div>`;
     return;
@@ -921,30 +979,30 @@ function renderFieldManual(state, force = false) {
     body.innerHTML = `
       <div class="manual-rule-grid">
         <div class="manual-rule-card">
-          <div class="card-title">3-PHASE IMBALANCE (&gt;20%)</div>
-          <p>Each sector splits load across <strong>ΦA / ΦB / ΦC</strong>. When total sector load is ≥ 15 kW and phase imbalance exceeds <strong>20%</strong>, the sector breaker trips open. Rebalance phases inside Grid/Nuc.</p>
+          <div class="card-title">${t('man.p3Title', '3-PHASE IMBALANCE (&gt;20%)')}</div>
+          <p>${t('man.p3Body', 'Each sector splits load across <strong>ΦA / ΦB / ΦC</strong>. When total sector load is ≥ 15 kW and phase imbalance exceeds <strong>20%</strong>, the sector breaker trips open. Rebalance phases inside Grid/Nuc.')}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">BROWNOUT &amp; BIOS REBOOT (&lt;0.78V)</div>
-          <p>If demand outpaces generation and line voltage drops below <strong>0.78V</strong> (78%), modern CPUs crash into a hard <strong>10s BIOS reboot</strong>. Use Capacitor Bank or Isolated UPS regulators on critical towers.</p>
+          <div class="card-title">${t('man.brownTitle', 'BROWNOUT &amp; BIOS REBOOT (&lt;0.78V)')}</div>
+          <p>${t('man.brownBody', 'If demand outpaces generation and line voltage drops below <strong>0.78V</strong> (78%), modern CPUs crash into a hard <strong>10s BIOS reboot</strong>. Use Capacitor Bank or Isolated UPS regulators on critical towers.')}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">WIND SHEAR (7.2 m/s)</div>
-          <p>Local Z+2 wind gusts above <strong>7.2 m/s</strong> shear unprotected Wind Turbine blades, dropping output to 0 kW until repaired by a Mechanic or protected by the <em>Aero Wind Brakes</em> tech node.</p>
+          <div class="card-title">${t('man.windTitle', 'WIND SHEAR (7.2 m/s)')}</div>
+          <p>${t('man.windBody', 'Local Z+2 wind gusts above <strong>7.2 m/s</strong> shear unprotected Wind Turbine blades, dropping output to 0 kW until repaired by a Mechanic or protected by the <em>Aero Wind Brakes</em> tech node.')}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">REACTOR (950°C / 1200°C)</div>
-          <p>Core ≥ <strong>950°C</strong> starts a <strong>10-second meltdown countdown</strong>. Core ≥ <strong>1200°C</strong> melts down immediately, wiping Z0 and Z-1 in a 3-tile radius. Hit <strong>SCRAM</strong> to drop rods to 100% and flood coolant.</p>
+          <div class="card-title">${t('man.nucTitle', 'REACTOR (950°C / 1200°C)')}</div>
+          <p>${t('man.nucBody', 'Core ≥ <strong>950°C</strong> starts a <strong>10-second meltdown countdown</strong>. Core ≥ <strong>1200°C</strong> melts down immediately, wiping Z0 and Z-1 in a 3-tile radius. Hit <strong>SCRAM</strong> to drop rods to 100% and flood coolant.')}</p>
         </div>
       </div>
       <table class="manual-table">
         <thead>
-          <tr><th>Power Regulator</th><th>Weight</th><th>Brownout Resist</th><th>Surge Resist</th><th>Line Loss</th></tr>
+          <tr><th>${t('man.colReg', 'Power Regulator')}</th><th>${t('man.colWeight', 'Weight')}</th><th>${t('man.colBrResist', 'Brownout Resist')}</th><th>${t('man.colSgResist', 'Surge Resist')}</th><th>${t('man.colLoss', 'Line Loss')}</th></tr>
         </thead>
         <tbody>
           ${TOWER_PARTS.regulators.map((r) => `
             <tr>
-              <td><strong>${esc(r.label)}</strong></td>
+              <td><strong>${esc(td('parts', r.id, 'label', r.label))}</strong></td>
               <td>${r.weightTons} t</td>
               <td>${Math.round(r.brownoutResist * 100)}%</td>
               <td>${Math.round(r.surgeResist * 100)}%</td>
@@ -956,37 +1014,38 @@ function renderFieldManual(state, force = false) {
   }
 
   if (activeManualTab === 'reactions') {
+    const bandList = ALTITUDE_BANDS.map((b) => `<strong>${esc(td('altitudeBands', b.id, 'label', b.label))}</strong> (${t('man.aaDial', 'flak dial')} ${Math.round(b.flakDial * 100)}%)`).join(' · ');
     body.innerHTML = `
       <div class="manual-rule-grid">
         <div class="manual-rule-card">
-          <div class="card-title">7-LAYER DAMAGE ORDER</div>
-          <p><strong>1.</strong> Shield (must tune within <strong>±300 Hz</strong> or use EMP — mismatches bounce &amp; recharge!) → <strong>2.</strong> Ablative Ceramic → <strong>3.</strong> Reactive Armor → <strong>4.</strong> Structural Steel → <strong>5.</strong> Hydraulics (slows speed) → <strong>6.</strong> Crew Morale → <strong>7.</strong> Core HP.</p>
+          <div class="card-title">${t('man.dmgTitle', '7-LAYER DAMAGE ORDER')}</div>
+          <p>${t('man.dmgBody', '<strong>1.</strong> Shield (must tune within <strong>±300 Hz</strong> or use EMP — mismatches bounce &amp; recharge!) → <strong>2.</strong> Ablative Ceramic → <strong>3.</strong> Reactive Armor → <strong>4.</strong> Structural Steel → <strong>5.</strong> Hydraulics (slows speed) → <strong>6.</strong> Crew Morale → <strong>7.</strong> Core HP.')}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">AA ALTITUDE BANDS</div>
-          <p>${ALTITUDE_BANDS.map((b) => `<strong>${esc(b.label)}</strong> (flak dial ${Math.round(b.flakDial * 100)}%)`).join(' · ')}. Set band inside the <strong>Override</strong> tab to intercept low/medium/high air threats.</p>
+          <div class="card-title">${t('man.aaTitle', 'AA ALTITUDE BANDS')}</div>
+          <p>${t('man.aaBody', '{bands}. Set band inside the <strong>Override</strong> tab to intercept low/medium/high air threats.', { bands: bandList })}</p>
         </div>
       </div>
-      <div class="card-title">10 LIVE CHEMICAL &amp; ENVIRONMENTAL REACTIONS</div>
+      <div class="card-title">${t('man.rxTitle', '10 LIVE CHEMICAL &amp; ENVIRONMENTAL REACTIONS')}</div>
       <table class="manual-table">
-        <thead><tr><th>Reaction</th><th>Inputs</th><th>Effect</th></tr></thead>
+        <thead><tr><th>${t('man.colRx', 'Reaction')}</th><th>${t('man.colIn', 'Inputs')}</th><th>${t('man.colEff', 'Effect')}</th></tr></thead>
         <tbody>
           ${REACTIONS.map((rx) => `
             <tr>
-              <td><strong style="color:${rx.color}">${esc(rx.label)}</strong></td>
+              <td><strong style="color:${rx.color}">${esc(td('reactions', rx.id, 'label', rx.label))}</strong></td>
               <td>${rx.inputs.map(esc).join(' + ')}</td>
-              <td>${esc(rx.effect)}</td>
+              <td>${esc(td('reactions', rx.id, 'effect', rx.effect))}</td>
             </tr>`).join('')}
         </tbody>
       </table>
-      <div class="card-title">7 WAVE ADAPTATION COUNTER-GEARS</div>
+      <div class="card-title">${t('man.adpTitle', '7 WAVE ADAPTATION COUNTER-GEARS')}</div>
       <table class="manual-table">
-        <thead><tr><th>Gear</th><th>Counters</th><th>Resistance</th></tr></thead>
+        <thead><tr><th>${t('man.colGear', 'Gear')}</th><th>${t('man.colCounters', 'Counters')}</th><th>${t('man.colResist', 'Resistance')}</th></tr></thead>
         <tbody>
           ${ADAPTATION_GEAR.map((ag) => `
             <tr>
-              <td><strong style="color:${ag.color}">${esc(ag.label)}</strong></td>
-              <td>${esc(ag.counters.toUpperCase())}</td>
+              <td><strong style="color:${ag.color}">${esc(td('adaptationGear', ag.id, 'label', ag.label))}</strong></td>
+              <td>${esc(tDmgType(ag.counters).toUpperCase())}</td>
               <td>-${Math.round(ag.resistPct * 100)}% dmg</td>
             </tr>`).join('')}
         </tbody>
@@ -998,37 +1057,37 @@ function renderFieldManual(state, force = false) {
     body.innerHTML = `
       <div class="manual-rule-grid">
         <div class="manual-rule-card">
-          <div class="card-title">ESPRESSO &amp; FATIGUE THRESHOLDS</div>
-          <p>Operators with <strong>caffeine &lt; 25%</strong> or <strong>fatigue &gt; 78%</strong> risk spilling coffee (-14% accuracy for 25s) or loading incompatible ammo. Low morale (&lt;42%) and missed payroll raise Union Tension toward Local #404 strikes.</p>
+          <div class="card-title">${t('man.cafTitle', 'ESPRESSO &amp; FATIGUE THRESHOLDS')}</div>
+          <p>${t('man.cafBody', 'Operators with <strong>caffeine &lt; 25%</strong> or <strong>fatigue &gt; 78%</strong> risk spilling coffee (-14% accuracy for 25s) or loading incompatible ammo. Low morale (&lt;42%) and missed payroll raise Union Tension toward Local #404 strikes.')}</p>
         </div>
         <div class="manual-rule-card">
-          <div class="card-title">EPA FINES, INJUNCTIONS &amp; SPIES</div>
-          <p>Site noise above <strong>88 dB</strong> (104 dB with Noise Variance) triggers EPA citations. Hitting neutrals causes lawsuits &amp; armed Legal Enforcers. Disguised spies infiltrate at Tier 5 and sabotage every ~18s — run Counter-Intel scans in <strong>Intel</strong>.</p>
+          <div class="card-title">${t('man.epaTitle', 'EPA FINES, INJUNCTIONS &amp; SPIES')}</div>
+          <p>${t('man.epaBody', 'Site noise above <strong>88 dB</strong> (104 dB with Noise Variance) triggers EPA citations. Hitting neutrals causes lawsuits &amp; armed Legal Enforcers. Disguised spies infiltrate at Tier 5 and sabotage every ~18s — run Counter-Intel scans in <strong>Intel</strong>.')}</p>
         </div>
       </div>
-      <div class="card-title">6 STAFF ROLES</div>
+      <div class="card-title">${t('man.rolesTitle', '6 STAFF ROLES')}</div>
       <table class="manual-table">
-        <thead><tr><th>Role</th><th>Wage / Wave</th><th>Duties</th><th>Mistake Risk</th></tr></thead>
+        <thead><tr><th>${t('man.colRole', 'Role')}</th><th>${t('man.colWage', 'Wage / Wave')}</th><th>${t('man.colDuties', 'Duties')}</th><th>${t('man.colRisk', 'Mistake Risk')}</th></tr></thead>
         <tbody>
           ${STAFF_ROLES.map((r) => `
             <tr>
-              <td><strong>${esc(r.label)}</strong></td>
+              <td><strong>${esc(td('staffRoles', r.id, 'label', r.label))}</strong></td>
               <td>$${r.wagePerWave}</td>
-              <td>${esc(r.duties)}</td>
-              <td>${esc(r.mistakeRisk)}</td>
+              <td>${esc(td('staffRoles', r.id, 'duties', r.duties))}</td>
+              <td>${esc(td('staffRoles', r.id, 'mistakeRisk', r.mistakeRisk))}</td>
             </tr>`).join('')}
         </tbody>
       </table>
-      <div class="card-title">5 PERMITS &amp; COMPLIANCE STAMPS</div>
+      <div class="card-title">${t('man.permitsTitle', '5 PERMITS &amp; COMPLIANCE STAMPS')}</div>
       <table class="manual-table">
-        <thead><tr><th>Permit</th><th>Cost</th><th>ETA</th><th>Effect</th></tr></thead>
+        <thead><tr><th>${t('man.colPermit', 'Permit')}</th><th>${t('man.colCost', 'Cost')}</th><th>${t('man.colEta', 'ETA')}</th><th>${t('man.colEff', 'Effect')}</th></tr></thead>
         <tbody>
           ${PERMITS.map((p) => `
             <tr>
-              <td><strong>${esc(p.label)}</strong></td>
+              <td><strong>${esc(td('permits', p.id, 'label', p.label))}</strong></td>
               <td>${p.stampsCost}S / $${p.feeCredits}</td>
               <td>${p.processingSec}s</td>
-              <td>${esc(p.effect)}</td>
+              <td>${esc(td('permits', p.id, 'effect', p.effect))}</td>
             </tr>`).join('')}
         </tbody>
       </table>`;
@@ -1042,14 +1101,14 @@ function renderFieldManual(state, force = false) {
   body.innerHTML = `
     <div class="btn-row" style="align-items:center; justify-content:space-between; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:4px;">
-        <button class="ctrl-btn xs ${incidentLogFilter === 'all' ? 'active' : ''}" id="btn-log-all">ALL (${allIds.length})</button>
-        <button class="ctrl-btn xs ${incidentLogFilter === 'seen' ? 'active' : ''}" id="btn-log-seen">SEEN (${seenOrder.length})</button>
-        <span class="help-line" style="margin-left:4px;">Previewing here does not dismiss first-time in-game alerts.</span>
+        <button class="ctrl-btn xs ${incidentLogFilter === 'all' ? 'active' : ''}" id="btn-log-all">${t('man.logAll', 'ALL ({n})', { n: allIds.length })}</button>
+        <button class="ctrl-btn xs ${incidentLogFilter === 'seen' ? 'active' : ''}" id="btn-log-seen">${t('man.logSeen', 'SEEN ({n})', { n: seenOrder.length })}</button>
+        <span class="help-line" style="margin-left:4px;">${t('man.logHint', 'Previewing here does not dismiss first-time in-game alerts.')}</span>
       </div>
-      <button class="ctrl-btn sm danger-btn" id="btn-reset-seen-guides" style="flex:0 0 auto;">Reset Seen Popups</button>
+      <button class="ctrl-btn sm danger-btn" id="btn-reset-seen-guides" style="flex:0 0 auto;">${t('man.logReset', 'Reset Seen Popups')}</button>
     </div>
     ${listIds.length === 0
-      ? '<div class="empty-msg">No Incident Memos triggered yet. Switch to ALL to browse every memo.</div>'
+      ? `<div class="empty-msg">${t('man.logEmpty', 'No Incident Memos triggered yet. Switch to ALL to browse every memo.')}</div>`
       : listIds.map((id) => {
           const g = INCIDENT_GUIDES[id];
           if (!g) return '';
@@ -1057,13 +1116,13 @@ function renderFieldManual(state, force = false) {
           return `
             <div class="manual-log-row sev-${g.severity || 'warn'}">
               <div>
-                <div class="guide-form-code">${esc(g.code)} · ${g.mode.toUpperCase()} · ${seen ? '<span class="green">SEEN</span>' : '<span class="dim">UNSEEN</span>'}</div>
-                <strong>${esc(g.title)}</strong>
-                <div class="help-line"><strong>WHAT:</strong> ${esc(g.what)}</div>
-                <div class="help-line"><strong>WHY:</strong> ${esc(g.why)}</div>
-                <div class="help-line"><strong>FIX:</strong> ${esc(g.fix)}</div>
+                <div class="guide-form-code">${esc(g.code)} · ${g.mode.toUpperCase()} · ${seen ? `<span class="green">${t('man.seen', 'SEEN')}</span>` : `<span class="dim">${t('man.unseen', 'UNSEEN')}</span>`}</div>
+                <strong>${esc(tGuide(id, 'title', g.title))}</strong>
+                <div class="help-line"><strong>${t('man.lblWhat', 'WHAT:')}</strong> ${esc(tGuide(id, 'what', g.what))}</div>
+                <div class="help-line"><strong>${t('man.lblWhy', 'WHY:')}</strong> ${esc(tGuide(id, 'why', g.why))}</div>
+                <div class="help-line"><strong>${t('man.lblFix', 'FIX:')}</strong> ${esc(tGuide(id, 'fix', g.fix))}</div>
               </div>
-              <button class="ctrl-btn xs" data-reopen-guide="${esc(id)}" style="flex-shrink:0;">OPEN</button>
+              <button class="ctrl-btn xs" data-reopen-guide="${esc(id)}" style="flex-shrink:0;">${t('man.open', 'OPEN')}</button>
             </div>`;
         }).join('')}`;
 
@@ -1100,28 +1159,28 @@ function renderUnlockBanner(state) {
   }
   const next = getNextTierInfo(state);
   const extLeft = Math.max(0, 3 - (state.unlocks?.extensionsUsed || 0));
-  const extCost = isUnlocked(state, 'bureaucracyPermits') ? '2 Stamps' : '$500';
+  const extCost = isUnlocked(state, 'bureaucracyPermits') ? t('unlock.stampsCost', '2 Stamps') : '$500';
   const key = `${brief.tier}|${brief.graceActive}|${extLeft}|${state.unlocks.autoPauseOnUnlock}|${next?.effectiveWave || 0}`;
   if (key === lastUnlockBannerKey) return;
   lastUnlockBannerKey = key;
 
-  const extra = TIER_BRIEFING_BULLETS[brief.tier];
+  const extra = tTierBrief(brief.tier, TIER_BRIEFING_BULLETS[brief.tier]);
   els.unlockBanner.classList.remove('hidden');
   els.unlockBanner.innerHTML = `
     <div class="unlock-banner-head">
-      <span>TIER ${brief.tier} UNLOCKED — ${esc(brief.title)}</span>
-      <button class="ctrl-btn xs" id="btn-banner-dismiss">DISMISS</button>
+      <span>${esc(t('unlock.title', 'TIER {tier} UNLOCKED — {title}', { tier: brief.tier, title: td('unlockTiers', brief.tier, 'title', brief.title) }))}</span>
+      <button class="ctrl-btn xs" id="btn-banner-dismiss">${t('unlock.dismiss', 'DISMISS')}</button>
     </div>
-    <div class="unlock-banner-meta">${esc(brief.summary)}${brief.graceActive ? ' <strong class="amber">[1-Wave Soft Grace Active]</strong>' : ''}</div>
+    <div class="unlock-banner-meta">${esc(td('unlockTiers', brief.tier, 'summary', brief.summary))}${brief.graceActive ? ` <strong class="amber">${t('unlock.grace', '[1-Wave Soft Grace Active]')}</strong>` : ''}</div>
     ${extra?.bullets?.length ? `<ul class="unlock-banner-bullets">${extra.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
-    ${extra?.jumps?.length ? `<div class="unlock-jump-row">${extra.jumps.map((j, idx) => `<button class="ctrl-btn xs active" data-brief-jump="${idx}">OPEN ${esc(j.label)}</button>`).join('')}</div>` : ''}
-    <div class="unlock-banner-demo">FREE DEMO GRANT: ${esc(brief.demoAsset)}</div>
+    ${extra?.jumps?.length ? `<div class="unlock-jump-row">${extra.jumps.map((j, idx) => `<button class="ctrl-btn xs active" data-brief-jump="${idx}">${esc(t('unlock.open', 'OPEN {label}', { label: j.label }))}</button>`).join('')}</div>` : ''}
+    <div class="unlock-banner-demo">${esc(t('unlock.grant', 'FREE DEMO GRANT: {asset}', { asset: td('unlockTiers', brief.tier, 'demoAssetDesc', brief.demoAsset) }))}</div>
     <div class="unlock-banner-actions">
       <label class="unlock-toggle">
         <input type="checkbox" id="chk-auto-pause" ${state.unlocks.autoPauseOnUnlock ? 'checked' : ''} />
-        Auto-Pause on Unlock
+        ${t('unlock.autoPause', 'Auto-Pause on Unlock')}
       </label>
-      ${next ? `<button class="ctrl-btn xs" id="btn-ext-88b" ${extLeft <= 0 ? 'disabled' : ''}>Form 88-B Delay W${next.effectiveWave} (${extCost}, ${extLeft} left)</button>` : ''}
+      ${next ? `<button class="ctrl-btn xs" id="btn-ext-88b" ${extLeft <= 0 ? 'disabled' : ''}>${esc(t('unlock.ext88b', 'Form 88-B Delay W{wave} ({cost}, {left} left)', { wave: next.effectiveWave, cost: extCost, left: extLeft }))}</button>` : ''}
     </div>`;
 
   els.unlockBanner.querySelector('#btn-banner-dismiss')?.addEventListener('click', () => {
@@ -1162,12 +1221,12 @@ function renderActiveTab(state, force) {
     const extLeft = Math.max(0, 3 - (state.unlocks?.extensionsUsed || 0));
     body.innerHTML = `
       <div class="panel-card">
-        <div class="card-title"><span>🔒 LOCKED — TIER ${tDef.tier}</span><span>WAVE ${effWave}</span></div>
-        <div class="help-line"><strong>${esc(tDef.title)}</strong></div>
-        <div class="help-line">${esc(tDef.summary)}</div>
-        <div class="unlock-banner-demo">Demo grant on unlock: ${esc(tDef.demoAssetDesc)}</div>
+        <div class="card-title"><span>${esc(t('unlock.lockedTitle', '🔒 LOCKED — TIER {tier}', { tier: tDef.tier }))}</span><span>${esc(t('unlock.wave', 'WAVE {wave}', { wave: effWave }))}</span></div>
+        <div class="help-line"><strong>${esc(td('unlockTiers', tDef.tier, 'title', tDef.title))}</strong></div>
+        <div class="help-line">${esc(td('unlockTiers', tDef.tier, 'summary', tDef.summary))}</div>
+        <div class="unlock-banner-demo">${esc(t('unlock.demoGrant', 'Demo grant on unlock: {asset}', { asset: td('unlockTiers', tDef.tier, 'demoAssetDesc', tDef.demoAssetDesc) }))}</div>
         <div class="btn-row">
-          <button class="ctrl-btn sm active" id="btn-early-unlock">UNLOCK TIER ${tDef.tier} EARLY</button>
+          <button class="ctrl-btn sm active" id="btn-early-unlock">${esc(t('unlock.early', 'UNLOCK TIER {tier} EARLY', { tier: tDef.tier }))}</button>
           <button class="ctrl-btn sm" id="btn-tab-ext88b" ${extLeft <= 0 ? 'disabled' : ''}>FORM 88-B (${extLeft}/3)</button>
         </div>
       </div>`;
@@ -1189,43 +1248,43 @@ function renderActiveTab(state, force) {
   if (tab === 'build') {
     const queue = state.planningQueue || [];
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.build)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('build', TAB_MANUAL_INTRO.build))}</div>
       <div class="panel-card">
-        <div class="card-title"><span>TOOL MODE</span><span class="dim">ROT: ${DIR_NAMES[state.meta.buildRotation % 4]} [R]</span></div>
+        <div class="card-title"><span>${t('build.toolMode', 'TOOL MODE')}</span><span class="dim">${esc(t('build.rot', 'ROT: {dir} [R]', { dir: getDirName(state.meta.buildRotation) }))}</span></div>
         <div class="btn-row">
-          <button class="ctrl-btn sm ${state.meta.activeTool === 'inspect' ? 'active' : ''}" data-tool="inspect">INSPECT</button>
-          <button class="ctrl-btn sm ${state.meta.activeTool === 'foundation' ? 'active' : ''}" data-tool="foundation">FOUND.</button>
-          <button class="ctrl-btn sm ${state.meta.activeTool === 'build' ? 'active' : ''}" data-tool="build">BUILD</button>
-          <button class="ctrl-btn sm ${state.meta.activeTool === 'demolish' ? 'danger-btn' : ''}" data-tool="demolish">RAZOR</button>
+          <button class="ctrl-btn sm ${state.meta.activeTool === 'inspect' ? 'active' : ''}" data-tool="inspect">${t('build.inspect', 'INSPECT')}</button>
+          <button class="ctrl-btn sm ${state.meta.activeTool === 'foundation' ? 'active' : ''}" data-tool="foundation">${t('build.found', 'FOUND.')}</button>
+          <button class="ctrl-btn sm ${state.meta.activeTool === 'build' ? 'active' : ''}" data-tool="build">${t('build.build', 'BUILD')}</button>
+          <button class="ctrl-btn sm ${state.meta.activeTool === 'demolish' ? 'danger-btn' : ''}" data-tool="demolish">${t('build.razor', 'RAZOR')}</button>
         </div>
         <div class="btn-row">
-          <button class="ctrl-btn sm" id="btn-rot-build">ROTATE [R]</button>
+          <button class="ctrl-btn sm" id="btn-rot-build">${t('build.rotate', 'ROTATE [R]')}</button>
           ${['A', 'B', 'C'].map((ph) => `<button class="ctrl-btn sm ${state.meta.selectedPhase === ph ? 'active' : ''}" data-bphase="${ph}">Φ${ph}</button>`).join('')}
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title">FOUNDATIONS (6)</div>
+        <div class="card-title">${t('build.foundations', 'FOUNDATIONS (6)')}</div>
         <div class="build-grid">
-          ${FOUNDATIONS.map((f) => `<button class="ctrl-btn build-btn ${state.meta.activeTool === 'foundation' && state.meta.selectedFoundation === f.id ? 'active' : ''}" data-found="${f.id}"><span>${f.label}</span><span class="build-cost">${f.maxLoadTons}t · ${fmtCost(f.cost)}</span></button>`).join('')}
+          ${FOUNDATIONS.map((f) => `<button class="ctrl-btn build-btn ${state.meta.activeTool === 'foundation' && state.meta.selectedFoundation === f.id ? 'active' : ''}" data-found="${f.id}"><span>${esc(td('foundations', f.id, 'label', f.label))}</span><span class="build-cost">${f.maxLoadTons}t · ${fmtCost(f.cost)}</span></button>`).join('')}
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title">INFRASTRUCTURE (${BUILDABLE_LIST.length})</div>
+        <div class="card-title">${t('build.infra', 'INFRASTRUCTURE ({count})', { count: BUILDABLE_LIST.length })}</div>
         <div class="build-grid">
           ${BUILDABLE_LIST.map((b) => {
             const g = BUILDING_UI_GATES[b.id];
             const locked = g && !isUnlocked(state, g.flag);
-            return `<button class="ctrl-btn build-btn ${locked ? 'locked-ctrl' : ''} ${!locked && state.meta.activeTool === 'build' && state.meta.selectedBuildType === b.id ? 'active' : ''}" data-build="${b.id}" ${locked ? 'disabled' : ''}><span>${locked ? '🔒' : ''}${b.label}</span><span class="build-cost">${locked ? `W${UNLOCK_TIERS[g.tier].unlockWave}` : fmtCost(b.cost)}</span></button>`;
+            return `<button class="ctrl-btn build-btn ${locked ? 'locked-ctrl' : ''} ${!locked && state.meta.activeTool === 'build' && state.meta.selectedBuildType === b.id ? 'active' : ''}" data-build="${b.id}" ${locked ? 'disabled' : ''}><span>${locked ? '🔒' : ''}${esc(td('buildings', b.id, 'label', b.label))}</span><span class="build-cost">${locked ? `W${UNLOCK_TIERS[g.tier].unlockWave}` : fmtCost(b.cost)}</span></button>`;
           }).join('')}
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title"><span>PLANNING QUEUE (${queue.length})</span><span class="dim">${state.meta.planningMode ? 'QUEUING' : 'LIVE'}</span></div>
+        <div class="card-title"><span>${t('build.queue', 'PLANNING QUEUE ({count})', { count: queue.length })}</span><span class="dim">${state.meta.planningMode ? t('build.queuing', 'QUEUING') : t('vp.live', 'LIVE')}</span></div>
         <div class="btn-row">
-          <button class="ctrl-btn sm good-active" id="btn-exec-plan" ${queue.length === 0 ? 'disabled' : ''}>EXECUTE QUEUE</button>
-          <button class="ctrl-btn sm" id="btn-clear-plan" ${queue.length === 0 ? 'disabled' : ''}>CLEAR</button>
+          <button class="ctrl-btn sm good-active" id="btn-exec-plan" ${queue.length === 0 ? 'disabled' : ''}>${t('build.exec', 'EXECUTE QUEUE')}</button>
+          <button class="ctrl-btn sm" id="btn-clear-plan" ${queue.length === 0 ? 'disabled' : ''}>${t('common.clear', 'CLEAR')}</button>
         </div>
-        ${queue.length ? `<div class="help-line">${queue.slice(0, 6).map((q) => `• ${q.kind}: ${q.id} @ (${q.x},${q.y},Z${q.z})`).join('<br/>')}</div>` : '<div class="help-line">Enable PLAN [P] to queue orders while paused.</div>'}
+        ${queue.length ? `<div class="help-line">${queue.slice(0, 6).map((q) => `• ${q.kind}: ${q.id} @ (${q.x},${q.y},Z${q.z})`).join('<br/>')}</div>` : `<div class="help-line">${t('build.queueHint', 'Enable PLAN [P] to queue orders while paused.')}</div>`}
       </div>`;
 
     body.querySelectorAll('[data-tool]').forEach((el) => el.addEventListener('click', () => {
@@ -1260,50 +1319,51 @@ function renderActiveTab(state, force) {
     const overload = weight > foundMax;
     const isWetConcrete = tile?.foundation === 'wet_concrete';
     const assemblyWarn = overload
-      ? `<div class="inline-warn"><strong>LOAD WARNING:</strong> ${weight.toFixed(1)}t loadout exceeds tile rating (${foundMax}t). Pour Cured Concrete / Steel / Titanium first to avoid collapse.</div>`
+      ? `<div class="inline-warn">${t('asm.loadWarn', '<strong>LOAD WARNING:</strong> {w}t loadout exceeds tile rating ({max}t). Pour Cured Concrete / Steel / Titanium first to avoid collapse.', { w: weight.toFixed(1), max: foundMax })}</div>`
       : isWetConcrete
-        ? `<div class="inline-warn"><strong>WET CONCRETE:</strong> Pad at (${tile.x},${tile.y}) is still curing (${Math.round((tile.cureProgress || 0) * 100)}%). Firing heavy recoil before cure completes can collapse it.</div>`
+        ? `<div class="inline-warn">${t('asm.wetWarn', '<strong>WET CONCRETE:</strong> Pad at ({x},{y}) is still curing ({pct}%). Firing heavy recoil before cure completes can collapse it.', { x: tile.x, y: tile.y, pct: Math.round((tile.cureProgress || 0) * 100) })}</div>`
         : '';
 
     const makeSel = (key, label, list) => `
       <div class="field-row">
         <span class="field-label">${label} (${list.length})</span>
         <select class="ctrl-select full" data-part="${key}">
-          ${list.map((p) => `<option value="${p.id}" ${lo[key] === p.id ? 'selected' : ''}>${p.label} (${p.weightTons}t)</option>`).join('')}
+          ${list.map((p) => `<option value="${p.id}" ${lo[key] === p.id ? 'selected' : ''}>${esc(td('parts', p.id, 'label', p.label))} (${p.weightTons}t)</option>`).join('')}
         </select>
       </div>`;
 
+    const tileFoundLabel = tile?.foundation ? td('foundations', tile.foundation, 'label', tile.foundation) : t('asm.native', 'native');
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.assembly)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('assembly', TAB_MANUAL_INTRO.assembly))}</div>
       ${assemblyWarn}
       <div class="panel-card ${overload ? 'alert-crit' : isWetConcrete ? 'alert-warn' : ''}">
-        <div class="card-title"><span>6-PART MODULAR ASSEMBLY</span><span>${weight.toFixed(1)}/${foundMax}t</span></div>
-        ${makeSel('chassis', 'CHASSIS', TOWER_PARTS.chassis)}
-        ${makeSel('barrel', 'BARREL', TOWER_PARTS.barrels)}
-        ${makeSel('optics', 'OPTICS / SENSOR', TOWER_PARTS.optics)}
-        ${makeSel('cooling', 'COOLING SYSTEM', TOWER_PARTS.cooling)}
-        ${makeSel('computer', 'FIRE-CONTROL CPU', TOWER_PARTS.computers)}
-        ${makeSel('regulator', 'POWER REGULATOR', TOWER_PARTS.regulators)}
+        <div class="card-title"><span>${t('asm.title', '6-PART MODULAR ASSEMBLY')}</span><span>${weight.toFixed(1)}/${foundMax}t</span></div>
+        ${makeSel('chassis', t('asm.chassis', 'CHASSIS'), TOWER_PARTS.chassis)}
+        ${makeSel('barrel', t('asm.barrel', 'BARREL'), TOWER_PARTS.barrels)}
+        ${makeSel('optics', t('asm.optics', 'OPTICS / SENSOR'), TOWER_PARTS.optics)}
+        ${makeSel('cooling', t('asm.cooling', 'COOLING SYSTEM'), TOWER_PARTS.cooling)}
+        ${makeSel('computer', t('asm.computer', 'FIRE-CONTROL CPU'), TOWER_PARTS.computers)}
+        ${makeSel('regulator', t('asm.regulator', 'POWER REGULATOR'), TOWER_PARTS.regulators)}
         <div class="kv-grid">
-          <div class="kv-k">Est. Power</div><div class="kv-v">${drawKw.toFixed(1)} kW (Φ${state.meta.selectedPhase})</div>
-          <div class="kv-k">Bandwidth</div><div class="kv-v">${op.bandwidthMbps + cm.bandwidthMbps} Mbps</div>
-          <div class="kv-k">Target Tile</div><div class="kv-v">${tile ? `(${tile.x},${tile.y},Z${tile.z}) ${tile.foundation || 'native'}` : 'None'}</div>
-          <div class="kv-k">Load Check</div><div class="kv-v ${overload ? 'crimson' : 'green'}">${overload ? 'OVERLOAD RISK!' : 'SAFE'}</div>
+          <div class="kv-k">${t('asm.estPower', 'Est. Power')}</div><div class="kv-v">${drawKw.toFixed(1)} kW (Φ${state.meta.selectedPhase})</div>
+          <div class="kv-k">${t('asm.bandwidth', 'Bandwidth')}</div><div class="kv-v">${op.bandwidthMbps + cm.bandwidthMbps} Mbps</div>
+          <div class="kv-k">${t('asm.targetTile', 'Target Tile')}</div><div class="kv-v">${tile ? `(${tile.x},${tile.y},Z${tile.z}) ${esc(tileFoundLabel)}` : t('common.none', 'None')}</div>
+          <div class="kv-k">${t('asm.loadCheck', 'Load Check')}</div><div class="kv-v ${overload ? 'crimson' : 'green'}">${overload ? t('asm.overloadRisk', 'OVERLOAD RISK!') : t('asm.safe', 'SAFE')}</div>
         </div>
         <div class="btn-row">
-          <button class="ctrl-btn sm good-active" id="btn-assemble-now">ASSEMBLE ON TILE</button>
-          <button class="ctrl-btn sm ${state.meta.activeTool === 'assemble' ? 'active' : ''}" id="btn-assemble-tool">ARM TOOL</button>
+          <button class="ctrl-btn sm good-active" id="btn-assemble-now">${t('asm.now', 'ASSEMBLE ON TILE')}</button>
+          <button class="ctrl-btn sm ${state.meta.activeTool === 'assemble' ? 'active' : ''}" id="btn-assemble-tool">${t('asm.arm', 'ARM TOOL')}</button>
         </div>
       </div>
       ${tower ? `
       <div class="panel-card">
-        <div class="card-title"><span>SELECTED TOWER</span><span>${tower.melted ? 'MELTED' : tower.jammed ? 'JAMMED' : 'OK'}</span></div>
+        <div class="card-title"><span>${t('asm.selected', 'SELECTED TOWER')}</span><span>${tower.melted ? t('asm.melted', 'MELTED') : tower.jammed ? t('asm.jammed', 'JAMMED') : t('common.ok', 'OK')}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Temp / Dur.</div><div class="kv-v">${tower.tempC.toFixed(0)}°C / ${Math.round(tower.durability)}%</div>
-          <div class="kv-k">Shots / Hits</div><div class="kv-v">${tower.shotsFired} / ${tower.hits}</div>
-          <div class="kv-k">Ping / Loss</div><div class="kv-v">${tower.latencyMs}ms / ${tower.packetLossPct}%</div>
+          <div class="kv-k">${t('asm.tempDur', 'Temp / Dur.')}</div><div class="kv-v">${tower.tempC.toFixed(0)}°C / ${Math.round(tower.durability)}%</div>
+          <div class="kv-k">${t('asm.shotsHits', 'Shots / Hits')}</div><div class="kv-v">${tower.shotsFired} / ${tower.hits}</div>
+          <div class="kv-k">${t('asm.pingLoss', 'Ping / Loss')}</div><div class="kv-v">${tower.latencyMs}ms / ${tower.packetLossPct}%</div>
         </div>
-        <button class="ctrl-btn sm full" id="btn-repair-tw">REPAIR / UNJAM TOWER</button>
+        <button class="ctrl-btn sm full" id="btn-repair-tw">${t('asm.repair', 'REPAIR / UNJAM TOWER')}</button>
       </div>` : ''}`;
 
     body.querySelectorAll('[data-part]').forEach((el) => el.addEventListener('change', () => {
@@ -1336,50 +1396,50 @@ function renderActiveTab(state, force) {
           return ammoDef.compatibleBarrels.includes(barrelId);
         });
         if (!matchesAny) {
-          pressWarn = `<div class="inline-warn"><strong>AMMO MISMATCH:</strong> ${esc(ammoDef.label)} is incompatible with all built tower barrels (${esc(ammoDef.compatibleBarrels.join(', '))} required).</div>`;
+          pressWarn = `<div class="inline-warn">${t('log.mismatch', '<strong>AMMO MISMATCH:</strong> {ammo} is incompatible with all built tower barrels ({barrels} required).', { ammo: esc(td('ammo', ammoDef.id, 'label', ammoDef.label)), barrels: esc(ammoDef.compatibleBarrels.join(', ')) })}</div>`;
         }
       }
     }
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.logistics)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('logistics', TAB_MANUAL_INTRO.logistics))}</div>
       ${pressWarn}
       <div class="panel-card">
-        <div class="card-title">SUPPLY CHAIN TELEMETRY</div>
+        <div class="card-title">${t('log.title', 'SUPPLY CHAIN TELEMETRY')}</div>
         <div class="kv-grid">
-          <div class="kv-k">Belt Items</div><div class="kv-v">${state.logistics.beltItems.length}</div>
-          <div class="kv-k">Active Drones</div><div class="kv-v">${state.logistics.drones.length}</div>
-          <div class="kv-k">Ore / Ingot / Ammo</div><div class="kv-v">${tp.iron} / ${tp.copper} / ${tp.ammo} /m</div>
-          <div class="kv-k">Total Crafted</div><div class="kv-v">${state.logistics.stats?.ammoCrafted || 0}</div>
-          <div class="kv-k">Coolant Leaked</div><div class="kv-v">${(state.logistics.stats?.coolantLeakedL || 0).toFixed(1)} L</div>
-          <div class="kv-k">Drone Collisions</div><div class="kv-v">${state.logistics.stats?.droneCollisions || 0}</div>
+          <div class="kv-k">${t('log.beltItems', 'Belt Items')}</div><div class="kv-v">${state.logistics.beltItems.length}</div>
+          <div class="kv-k">${t('log.drones', 'Active Drones')}</div><div class="kv-v">${state.logistics.drones.length}</div>
+          <div class="kv-k">${t('log.rate', 'Ore / Ingot / Ammo')}</div><div class="kv-v">${tp.iron} / ${tp.copper} / ${tp.ammo} /m</div>
+          <div class="kv-k">${t('log.crafted', 'Total Crafted')}</div><div class="kv-v">${state.logistics.stats?.ammoCrafted || 0}</div>
+          <div class="kv-k">${t('log.leaked', 'Coolant Leaked')}</div><div class="kv-v">${(state.logistics.stats?.coolantLeakedL || 0).toFixed(1)} L</div>
+          <div class="kv-k">${t('log.collisions', 'Drone Collisions')}</div><div class="kv-v">${state.logistics.stats?.droneCollisions || 0}</div>
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title">AMMO PRESS RECIPE (12 TYPES)</div>
+        <div class="card-title">${t('log.recipeTitle', 'AMMO PRESS RECIPE (12 TYPES)')}</div>
         ${press ? `
         <select class="ctrl-select full" id="sel-press-recipe">
           ${AMMO_TYPES.map((a) => {
             const locked = a.id !== 'fmj' && !isUnlocked(state, 'allAmmoTypes');
-            return `<option value="${a.id}" ${press.meta?.recipe === a.id ? 'selected' : ''} ${locked ? 'disabled' : ''}>${locked ? '🔒W6 ' : ''}${a.label} (${a.legalTier})</option>`;
+            return `<option value="${a.id}" ${press.meta?.recipe === a.id ? 'selected' : ''} ${locked ? 'disabled' : ''}>${locked ? '🔒W6 ' : ''}${esc(td('ammo', a.id, 'label', a.label))} (${esc(tLegalTier(a.legalTier))})</option>`;
           }).join('')}
         </select>
-        <div class="help-line">${press.label}: In ${press.meta?.inputBuffer || 0} / Out ${press.meta?.outputBuffer || 0}</div>` : '<div class="empty-msg">No Ammo Press placed yet.</div>'}
+        <div class="help-line">${esc(t('log.buf', '{label}: In {inB} / Out {outB}', { label: press.label, inB: press.meta?.inputBuffer || 0, outB: press.meta?.outputBuffer || 0 }))}</div>` : `<div class="empty-msg">${t('log.noPress', 'No Ammo Press placed yet.')}</div>`}
       </div>
       <div class="panel-card ${!isUnlocked(state, 'dronesZPlus2') ? 'locked-ctrl' : ''}">
-        <div class="card-title"><span>DRONE DISPATCH (Z+2)</span>${!isUnlocked(state, 'dronesZPlus2') ? '<span>🔒W4</span>' : ''}</div>
+        <div class="card-title"><span>${t('log.droneTitle', 'DRONE DISPATCH (Z+2)')}</span>${!isUnlocked(state, 'dronesZPlus2') ? '<span>🔒W4</span>' : ''}</div>
         <select class="ctrl-select full" id="sel-drone-item" ${!isUnlocked(state, 'dronesZPlus2') ? 'disabled' : ''}>
-          ${AMMO_TYPES.map((a) => `<option value="${a.id}" ${selectedDroneItem === a.id ? 'selected' : ''}>${a.label}</option>`).join('')}
+          ${AMMO_TYPES.map((a) => `<option value="${a.id}" ${selectedDroneItem === a.id ? 'selected' : ''}>${esc(td('ammo', a.id, 'label', a.label))}</option>`).join('')}
         </select>
-        <button class="ctrl-btn sm full" id="btn-launch-drone" ${!isUnlocked(state, 'dronesZPlus2') ? 'disabled' : ''}>LAUNCH DRONE (12x -> ${struct ? esc(struct.label) : 'Turret'})</button>
+        <button class="ctrl-btn sm full" id="btn-launch-drone" ${!isUnlocked(state, 'dronesZPlus2') ? 'disabled' : ''}>${esc(t('log.launchDrone', 'LAUNCH DRONE (12x -> {target})', { target: struct ? struct.label : t('log.turret', 'Turret') }))}</button>
       </div>
       <div class="panel-card">
-        <div class="card-title">WASTE &amp; JANITORIAL</div>
+        <div class="card-title">${t('log.wasteTitle', 'WASTE &amp; JANITORIAL')}</div>
         <div class="kv-grid">
-          <div class="kv-k">Tile Casings</div><div class="kv-v">${tile?.casings || 0}</div>
-          <div class="kv-k">Tile Corpses</div><div class="kv-v">${tile?.corpses || 0}</div>
-          <div class="kv-k">Coolant Puddle</div><div class="kv-v">${Math.round((tile?.coolantPuddle || 0) * 100)}%</div>
+          <div class="kv-k">${t('log.casings', 'Tile Casings')}</div><div class="kv-v">${tile?.casings || 0}</div>
+          <div class="kv-k">${t('log.corpses', 'Tile Corpses')}</div><div class="kv-v">${tile?.corpses || 0}</div>
+          <div class="kv-k">${t('log.puddle', 'Coolant Puddle')}</div><div class="kv-v">${Math.round((tile?.coolantPuddle || 0) * 100)}%</div>
         </div>
-        <button class="ctrl-btn sm full" id="btn-sweep-tile" ${!tile ? 'disabled' : ''}>SWEEP SELECTED TILE</button>
+        <button class="ctrl-btn sm full" id="btn-sweep-tile" ${!tile ? 'disabled' : ''}>${t('log.sweep', 'SWEEP SELECTED TILE')}</button>
       </div>`;
 
     body.querySelector('#sel-press-recipe')?.addEventListener('change', (ev) => {
@@ -1415,21 +1475,21 @@ function renderActiveTab(state, force) {
     const lowFuelGens = state.structures.filter((s) => s.type === 'diesel_gen' && s.active && (s.meta?.fuelCount ?? 100) < 15);
     const gridWarns = [];
     if (nearImbalanceSectors.length) {
-      gridWarns.push(`<div class="inline-warn"><strong>PHASE IMBALANCE NEAR TRIP:</strong> Sector ${nearImbalanceSectors.map((sid) => `${sid} (${pwr.sectors[sid].imbalancePct}%)`).join(', ')} is at 15–20%. Breaker trips above 20%.</div>`);
+      gridWarns.push(`<div class="inline-warn">${t('grid.imbWarn', '<strong>PHASE IMBALANCE NEAR TRIP:</strong> Sector {list} is at 15–20%. Breaker trips above 20%.', { list: nearImbalanceSectors.map((sid) => `${sid} (${pwr.sectors[sid].imbalancePct}%)`).join(', ') })}</div>`);
     }
     if (lowFuelGens.length) {
-      gridWarns.push(`<div class="inline-warn"><strong>LOW DIESEL FUEL:</strong> ${lowFuelGens.map((g) => `${esc(g.label)} (${Math.round(g.meta?.fuelCount || 0)})`).join(', ')} below 15 fuel units.</div>`);
+      gridWarns.push(`<div class="inline-warn">${t('grid.fuelWarn', '<strong>LOW DIESEL FUEL:</strong> {list} below 15 fuel units.', { list: lowFuelGens.map((g) => `${esc(g.label)} (${Math.round(g.meta?.fuelCount || 0)})`).join(', ') })}</div>`);
     }
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.grid)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('grid', TAB_MANUAL_INTRO.grid))}</div>
       ${gridWarns.join('')}
       <div class="panel-card">
-        <div class="card-title"><span>3-PHASE GRID STATUS</span><span class="${pwr.brownoutActive ? 'crimson' : 'green'}">${pwr.brownoutActive ? 'BROWNOUT' : 'NOMINAL'}</span></div>
+        <div class="card-title"><span>${t('grid.title', '3-PHASE GRID STATUS')}</span><span class="${pwr.brownoutActive ? 'crimson' : 'green'}">${pwr.brownoutActive ? t('grid.brownout', 'BROWNOUT') : t('grid.nominal', 'NOMINAL')}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Gen / Demand</div><div class="kv-v">${pwr.generationKw} / ${pwr.demandKw} kW</div>
-          <div class="kv-k">Carbon Output</div><div class="kv-v">${pwr.carbonEmissions.toFixed(1)} kg</div>
-          <div class="kv-k">Bandwidth</div><div class="kv-v">${net.usedMbps}/${net.capacityMbps} Mbps (${net.packetLossPct}% loss)</div>
-          <div class="kv-k">Battery</div><div class="kv-v">${state.resources.batteryKwh.toFixed(1)}/${pwr.batteryMaxKwh} kWh</div>
+          <div class="kv-k">${t('grid.genDem', 'Gen / Demand')}</div><div class="kv-v">${pwr.generationKw} / ${pwr.demandKw} kW</div>
+          <div class="kv-k">${t('grid.carbon', 'Carbon Output')}</div><div class="kv-v">${pwr.carbonEmissions.toFixed(1)} kg</div>
+          <div class="kv-k">${t('grid.bandwidth', 'Bandwidth')}</div><div class="kv-v">${net.usedMbps}/${net.capacityMbps} Mbps (${net.packetLossPct}% ${t('grid.loss', 'loss')})</div>
+          <div class="kv-k">${t('grid.battery', 'Battery')}</div><div class="kv-v">${state.resources.batteryKwh.toFixed(1)}/${pwr.batteryMaxKwh} kWh</div>
         </div>
         ${barHtml(batPct, batPct > 40 ? 'green' : batPct > 15 ? 'amber' : 'crimson')}
       </div>
@@ -1438,41 +1498,41 @@ function renderActiveTab(state, force) {
         const maxL = Math.max(25, sc.ratingKw / 3);
         return `
         <div class="panel-card ${sc.breakerTripped ? 'alert-crit' : ''}">
-          <div class="card-title"><span>${sc.label}</span><span class="${sc.breakerTripped ? 'crimson' : 'green'}">${sc.breakerTripped ? 'TRIPPED' : `${sc.imbalancePct}% IMB`}</span></div>
+          <div class="card-title"><span>${sc.label}</span><span class="${sc.breakerTripped ? 'crimson' : 'green'}">${sc.breakerTripped ? t('grid.tripped', 'TRIPPED') : t('grid.imb', '{pct}% IMB', { pct: sc.imbalancePct })}</span></div>
           <div class="phase-bars">
             <span class="crimson">ΦA</span>${barHtml((sc.phaseLoad.A / maxL) * 100, 'crimson')}<span>${sc.phaseLoad.A.toFixed(1)}kW</span>
             <span class="amber">ΦB</span>${barHtml((sc.phaseLoad.B / maxL) * 100, 'amber')}<span>${sc.phaseLoad.B.toFixed(1)}kW</span>
             <span class="cyan">ΦC</span>${barHtml((sc.phaseLoad.C / maxL) * 100, '')}<span>${sc.phaseLoad.C.toFixed(1)}kW</span>
           </div>
           <div class="btn-row">
-            <button class="ctrl-btn sm ${sc.breakerTripped ? 'danger-btn' : ''}" data-reset-brk="${sid}">RESET BREAKER</button>
-            <button class="ctrl-btn sm ${sc.autoRelay ? 'good-active' : ''}" data-auto-brk="${sid}">AUTO: ${sc.autoRelay ? 'ON' : 'OFF'}</button>
+            <button class="ctrl-btn sm ${sc.breakerTripped ? 'danger-btn' : ''}" data-reset-brk="${sid}">${t('grid.resetBrk', 'RESET BREAKER')}</button>
+            <button class="ctrl-btn sm ${sc.autoRelay ? 'good-active' : ''}" data-auto-brk="${sid}">${t('grid.auto', 'AUTO: {st}', { st: sc.autoRelay ? t('common.on', 'ON') : t('common.off', 'OFF') })}</button>
           </div>
         </div>`;
       }).join('')}
       ${struct ? `
       <div class="panel-card">
-        <div class="card-title">SELECTED: ${esc(struct.label)}</div>
+        <div class="card-title">${esc(t('grid.selected', 'SELECTED: {label}', { label: struct.label }))}</div>
         <div class="btn-row">
           ${['A', 'B', 'C'].map((ph) => `<button class="ctrl-btn sm ${struct.powerPhase === ph ? 'active' : ''}" data-assign-ph="${ph}">Φ${ph}</button>`).join('')}
-          ${struct.type === 'solar_array' ? '<button class="ctrl-btn sm" id="btn-clean-solar">CLEAN DUST</button>' : ''}
+          ${struct.type === 'solar_array' ? `<button class="ctrl-btn sm" id="btn-clean-solar">${t('grid.cleanSolar', 'CLEAN DUST')}</button>` : ''}
         </div>
       </div>` : ''}
       <div class="panel-card ${!isUnlocked(state, 'nuclearReactor') ? 'locked-ctrl' : r.coreTempC >= 850 ? 'alert-crit' : ''}">
-        <div class="card-title"><span>NUCLEAR REACTOR</span><span>${!isUnlocked(state, 'nuclearReactor') ? '🔒W12' : r.built ? `${Math.round(r.coreTempC)}°C` : 'UNBUILT'}</span></div>
+        <div class="card-title"><span>${t('grid.reactorTitle', 'NUCLEAR REACTOR')}</span><span>${!isUnlocked(state, 'nuclearReactor') ? '🔒W12' : r.built ? `${Math.round(r.coreTempC)}°C` : t('grid.unbuilt', 'UNBUILT')}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Output / Xenon</div><div class="kv-v">${r.outputKw} kW / ${Math.round(r.xenonPoison)}%</div>
-          <div class="kv-k">SCRAM State</div><div class="kv-v ${r.scrammed ? 'crimson' : 'green'}">${r.scrammed ? 'SCRAMMED' : 'ACTIVE'}</div>
+          <div class="kv-k">${t('grid.outXenon', 'Output / Xenon')}</div><div class="kv-v">${r.outputKw} kW / ${Math.round(r.xenonPoison)}%</div>
+          <div class="kv-k">${t('grid.scramState', 'SCRAM State')}</div><div class="kv-v ${r.scrammed ? 'crimson' : 'green'}">${r.scrammed ? t('grid.scrammed', 'SCRAMMED') : t('grid.active', 'ACTIVE')}</div>
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span>Control Rod Insertion</span><strong>${Math.round(r.controlRodPct)}%</strong></div>
+          <div class="slider-head"><span>${t('grid.rods', 'Control Rod Insertion')}</span><strong>${Math.round(r.controlRodPct)}%</strong></div>
           <input type="range" id="sl-rods" min="0" max="100" value="${Math.round(r.controlRodPct)}" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''} />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span>Coolant Flow Valve</span><strong>${Math.round(r.coolantValvePct)}%</strong></div>
+          <div class="slider-head"><span>${t('grid.coolantValve', 'Coolant Flow Valve')}</span><strong>${Math.round(r.coolantValvePct)}%</strong></div>
           <input type="range" id="sl-coolant" min="0" max="100" value="${Math.round(r.coolantValvePct)}" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''} />
         </div>
-        <button class="ctrl-btn sm danger-btn full" id="btn-scram-tab" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''}>EMERGENCY SCRAM</button>
+        <button class="ctrl-btn sm danger-btn full" id="btn-scram-tab" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''}>${t('grid.scramBtn', 'EMERGENCY SCRAM')}</button>
       </div>`;
 
     body.querySelectorAll('[data-reset-brk]').forEach((el) => el.addEventListener('click', () => {
@@ -1511,41 +1571,41 @@ function renderActiveTab(state, force) {
   if (tab === 'hr') {
     const st = state.staff;
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.hr)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('hr', TAB_MANUAL_INTRO.hr))}</div>
       <div class="panel-card ${st.strikeActive ? 'alert-crit' : ''}">
-        <div class="card-title"><span>ESPRESSO &amp; UNION</span><span>${st.strikeActive ? 'STRIKE!' : `${Math.round(st.unionTension)}% TENSION`}</span></div>
+        <div class="card-title"><span>${t('hr.title', 'ESPRESSO &amp; UNION')}</span><span>${st.strikeActive ? t('hr.strike', 'STRIKE!') : t('hr.tension', '{pct}% TENSION', { pct: Math.round(st.unionTension) })}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Espresso Tank</div><div class="kv-v">${Math.round(st.espressoLevel)}% (${st.coffeeBeans} beans)</div>
-          <div class="kv-k">Unionized</div><div class="kv-v">${st.unionized ? 'YES' : 'NO'}</div>
+          <div class="kv-k">${t('hr.tank', 'Espresso Tank')}</div><div class="kv-v">${Math.round(st.espressoLevel)}% (${st.coffeeBeans} ${t('hr.beans', 'beans')})</div>
+          <div class="kv-k">${t('hr.unionized', 'Unionized')}</div><div class="kv-v">${st.unionized ? t('common.yes', 'YES') : t('common.no', 'NO')}</div>
         </div>
         ${barHtml(st.espressoLevel, 'amber')}
         <div class="btn-row">
-          <button class="ctrl-btn sm good-active" id="btn-refill-coffee">REFILL ESPRESSO</button>
-          ${st.strikeActive ? '<button class="ctrl-btn sm danger-btn" id="btn-neg-all">SETTLE ALL DEMANDS</button>' : ''}
+          <button class="ctrl-btn sm good-active" id="btn-refill-coffee">${t('hr.refill', 'REFILL ESPRESSO')}</button>
+          ${st.strikeActive ? `<button class="ctrl-btn sm danger-btn" id="btn-neg-all">${t('hr.settleAll', 'SETTLE ALL DEMANDS')}</button>` : ''}
         </div>
         ${st.unionDemands.length ? st.unionDemands.filter((d) => !d.resolved).map((d) => `<button class="ctrl-btn sm" data-neg="${d.id}">${d.label} ($${d.costCredits})</button>`).join('') : ''}
       </div>
       <div class="panel-card">
-        <div class="card-title">HIRE STAFF (6 ROLES)</div>
+        <div class="card-title">${t('hr.hireTitle', 'HIRE STAFF (6 ROLES)')}</div>
         <div class="build-grid">
           ${STAFF_ROLES.map((r) => {
             const locked = (r.id !== 'janitor' && r.id !== 'mechanic') && !isUnlocked(state, 'fullStaff');
-            return `<button class="ctrl-btn build-btn ${locked ? 'locked-ctrl' : ''}" data-hire="${r.id}" ${locked ? 'disabled' : ''}><span>${locked ? '🔒' : ''}${r.label}</span><span class="build-cost">${locked ? 'W9' : `$${Math.round(r.wagePerWave * 1.4)} · $${r.wagePerWave}/w`}</span></button>`;
+            return `<button class="ctrl-btn build-btn ${locked ? 'locked-ctrl' : ''}" data-hire="${r.id}" ${locked ? 'disabled' : ''}><span>${locked ? '🔒' : ''}${esc(td('staffRoles', r.id, 'label', r.label))}</span><span class="build-cost">${locked ? 'W9' : `$${Math.round(r.wagePerWave * 1.4)} · $${r.wagePerWave}/w`}</span></button>`;
           }).join('')}
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title">ROSTER (${st.roster.length})</div>
+        <div class="card-title">${t('hr.roster', 'ROSTER ({count})', { count: st.roster.length })}</div>
         ${st.roster.map((e) => `
           <div class="tech-item">
-            <div class="card-title"><span>${esc(e.name)} (${e.role})</span><span class="${e.onStrike ? 'crimson' : 'green'}">${e.onStrike ? 'STRIKE' : `$${e.wage}/w`}</span></div>
+            <div class="card-title"><span>${esc(e.name)} (${esc(td('staffRoles', e.role, 'label', e.role))})</span><span class="${e.onStrike ? 'crimson' : 'green'}">${e.onStrike ? t('hr.strikeTag', 'STRIKE') : `$${e.wage}/w`}</span></div>
             <div class="kv-grid">
-              <div class="kv-k">Fatigue / Morale</div><div class="kv-v">${Math.round(e.fatigue)}% / ${Math.round(e.morale)}%</div>
-              <div class="kv-k">Caffeine / Stress</div><div class="kv-v">${Math.round(e.caffeine)}% / ${Math.round(e.stress)}%</div>
+              <div class="kv-k">${t('hr.fatigueMorale', 'Fatigue / Morale')}</div><div class="kv-v">${Math.round(e.fatigue)}% / ${Math.round(e.morale)}%</div>
+              <div class="kv-k">${t('hr.cafStress', 'Caffeine / Stress')}</div><div class="kv-v">${Math.round(e.caffeine)}% / ${Math.round(e.stress)}%</div>
             </div>
             <div class="btn-row">
-              ${struct ? `<button class="ctrl-btn xs" data-assign-emp="${e.id}">ASSIGN</button>` : ''}
-              <button class="ctrl-btn xs danger-btn" data-fire-emp="${e.id}">FIRE</button>
+              ${struct ? `<button class="ctrl-btn xs" data-assign-emp="${e.id}">${t('hr.assign', 'ASSIGN')}</button>` : ''}
+              <button class="ctrl-btn xs danger-btn" data-fire-emp="${e.id}">${t('hr.fire', 'FIRE')}</button>
             </div>
           </div>`).join('')}
       </div>`;
@@ -1577,29 +1637,29 @@ function renderActiveTab(state, force) {
   if (tab === 'legal') {
     const b = state.bureaucracy;
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.legal)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('legal', TAB_MANUAL_INTRO.legal))}</div>
       <div class="panel-card ${b.injunctionActive ? 'alert-crit' : ''}">
-        <div class="card-title"><span>COMPLIANCE &amp; EPA</span><span>REP ${b.reputation}/100</span></div>
+        <div class="card-title"><span>${t('leg.title', 'COMPLIANCE &amp; EPA')}</span><span>${t('leg.rep', 'REP {rep}/100', { rep: b.reputation })}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Fines Total</div><div class="kv-v crimson">$${b.finesTotal}</div>
-          <div class="kv-k">Noise Peak / Cap</div><div class="kv-v">${(state.world.environmentMeta?.peakNoiseDb || 0).toFixed(1)} / ${b.noiseCapDb} dB</div>
-          <div class="kv-k">Lawsuits Active</div><div class="kv-v">${b.lawsuitsActive}</div>
-          <div class="kv-k">Audits (P/F)</div><div class="kv-v">${b.inspectionsPassed} / ${b.inspectionsFailed}</div>
+          <div class="kv-k">${t('leg.fines', 'Fines Total')}</div><div class="kv-v crimson">$${b.finesTotal}</div>
+          <div class="kv-k">${t('leg.noise', 'Noise Peak / Cap')}</div><div class="kv-v">${(state.world.environmentMeta?.peakNoiseDb || 0).toFixed(1)} / ${b.noiseCapDb} dB</div>
+          <div class="kv-k">${t('leg.lawsuits', 'Lawsuits Active')}</div><div class="kv-v">${b.lawsuitsActive}</div>
+          <div class="kv-k">${t('leg.audits', 'Audits (P/F)')}</div><div class="kv-v">${b.inspectionsPassed} / ${b.inspectionsFailed}</div>
         </div>
         <div class="btn-row">
-          <button class="ctrl-btn sm" id="btn-run-audit">RUN INSPECTION</button>
-          ${b.injunctionActive ? '<button class="ctrl-btn sm danger-btn" id="btn-settle-inj">SETTLE INJUNCTION</button>' : ''}
+          <button class="ctrl-btn sm" id="btn-run-audit">${t('leg.runAudit', 'RUN INSPECTION')}</button>
+          ${b.injunctionActive ? `<button class="ctrl-btn sm danger-btn" id="btn-settle-inj">${t('leg.settleInj', 'SETTLE INJUNCTION')}</button>` : ''}
         </div>
       </div>
       <div class="panel-card">
-        <div class="card-title">PERMITS &amp; STAMPING (5)</div>
+        <div class="card-title">${t('leg.permitsTitle', 'PERMITS &amp; STAMPING (5)')}</div>
         ${PERMITS.map((p) => {
           const slot = b.permits[p.id] || { granted: false, pending: false, remainingSec: 0 };
           return `
           <div class="tech-item ${slot.granted ? 'unlocked' : ''}">
-            <div class="card-title"><span>${p.label}</span><span class="${slot.granted ? 'green' : slot.pending ? 'amber' : 'dim'}">${slot.granted ? 'STAMPED' : slot.pending ? `${Math.ceil(slot.remainingSec)}s` : `${p.stampsCost}S/$${p.feeCredits}`}</span></div>
-            <div class="tech-meta">${p.effect}</div>
-            ${!slot.granted && !slot.pending ? `<button class="ctrl-btn xs" data-permit="${p.id}">SUBMIT &amp; STAMP</button>` : ''}
+            <div class="card-title"><span>${esc(td('permits', p.id, 'label', p.label))}</span><span class="${slot.granted ? 'green' : slot.pending ? 'amber' : 'dim'}">${slot.granted ? t('leg.stamped', 'STAMPED') : slot.pending ? `${Math.ceil(slot.remainingSec)}s` : `${p.stampsCost}S/$${p.feeCredits}`}</span></div>
+            <div class="tech-meta">${esc(td('permits', p.id, 'effect', p.effect))}</div>
+            ${!slot.granted && !slot.pending ? `<button class="ctrl-btn xs" data-permit="${p.id}">${t('leg.submit', 'SUBMIT &amp; STAMP')}</button>` : ''}
           </div>`;
         }).join('')}
       </div>`;
@@ -1621,30 +1681,31 @@ function renderActiveTab(state, force) {
     const cDef = MARKET_COMMODITIES.find((c) => c.id === selectedCommodityId) || MARKET_COMMODITIES[0];
     const price = m.prices[cDef.id] || cDef.basePrice;
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.market)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('market', TAB_MANUAL_INTRO.market))}</div>
       <div class="panel-card">
-        <div class="card-title"><span>COMMODITIES EXCHANGE</span><span>TARIFF ${Math.round(m.tariffRate * 100)}%</span></div>
+        <div class="card-title"><span>${t('mkt.title', 'COMMODITIES EXCHANGE')}</span><span>${t('mkt.tariff', 'TARIFF {pct}%', { pct: Math.round(m.tariffRate * 100) })}</span></div>
         <canvas id="market-spark-canvas" class="spark-canvas" width="290" height="92"></canvas>
         <div class="build-grid">
           ${MARKET_COMMODITIES.map((c) => {
             const p = m.prices[c.id] || c.basePrice;
             const d = (((p - c.basePrice) / c.basePrice) * 100).toFixed(0);
-            return `<button class="ctrl-btn sm ${selectedCommodityId === c.id ? 'active' : ''}" data-comm="${c.id}">${c.label.split(' ')[0]} $${p.toFixed(1)} (${d >= 0 ? '+' : ''}${d}%)</button>`;
+            const cName = td('commodities', c.id, 'label', c.label);
+            return `<button class="ctrl-btn sm ${selectedCommodityId === c.id ? 'active' : ''}" data-comm="${c.id}">${esc(cName)} $${p.toFixed(1)} (${d >= 0 ? '+' : ''}${d}%)</button>`;
           }).join('')}
         </div>
         <div class="btn-row">
-          <button class="ctrl-btn sm good-active" id="btn-buy-10">BUY 10 ($${Math.round(price * 10 * (1 + m.tariffRate))})</button>
-          <button class="ctrl-btn sm" id="btn-sell-10">SELL 10</button>
+          <button class="ctrl-btn sm good-active" id="btn-buy-10">${esc(t('mkt.buy10', 'BUY 10 (${cost})', { cost: Math.round(price * 10 * (1 + m.tariffRate)) }))}</button>
+          <button class="ctrl-btn sm" id="btn-sell-10">${t('mkt.sell10', 'SELL 10')}</button>
         </div>
-        ${m.pendingShipments.length ? `<div class="help-line">In transit: ${m.pendingShipments.map((sh) => `${sh.qty} ${sh.commodityId} (${Math.ceil(sh.etaSec)}s)`).join(', ')}</div>` : ''}
+        ${m.pendingShipments.length ? `<div class="help-line">${esc(t('mkt.transit', 'In transit: {list}', { list: m.pendingShipments.map((sh) => `${sh.qty} ${td('commodities', sh.commodityId, 'label', sh.commodityId)} (${Math.ceil(sh.etaSec)}s)`).join(', ') }))}</div>` : ''}
       </div>
       <div class="panel-card">
-        <div class="card-title"><span>BANK LOANS</span><span>${state.bureaucracy.loans.length} ACTIVE</span></div>
-        <button class="ctrl-btn sm full" id="btn-take-loan">TAKE $1,000 LOAN (8%/wave)</button>
+        <div class="card-title"><span>${t('mkt.loansTitle', 'BANK LOANS')}</span><span>${esc(t('mkt.loansActive', '{count} ACTIVE', { count: state.bureaucracy.loans.length }))}</span></div>
+        <button class="ctrl-btn sm full" id="btn-take-loan">${t('mkt.takeLoan', 'TAKE $1,000 LOAN (8%/wave)')}</button>
         ${state.bureaucracy.loans.map((l) => `
           <div class="btn-row" style="align-items:center">
             <span class="mono-val">${l.id}: $${l.balance.toFixed(0)}</span>
-            <button class="ctrl-btn xs" data-repay="${l.id}">REPAY</button>
+            <button class="ctrl-btn xs" data-repay="${l.id}">${t('mkt.repay', 'REPAY')}</button>
           </div>`).join('')}
       </div>`;
 
@@ -1669,21 +1730,22 @@ function renderActiveTab(state, force) {
 
   if (tab === 'tech') {
     const unlocked = state.tech.unlocked;
+    const resDef = state.tech.researching ? TECH_TREE.find((n) => n.id === state.tech.researching) : null;
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.tech)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('tech', TAB_MANUAL_INTRO.tech))}</div>
       <div class="panel-card">
-        <div class="card-title"><span>TECH TREE (${unlocked.length}/${TECH_TREE.length})</span><span>PATENT $${state.tech.patentFeesDue}/w</span></div>
-        ${state.tech.researching ? `<div class="help-line">Researching: ${esc(state.tech.researching)} (${Math.round(state.tech.progress * 100)}%)</div>${barHtml(state.tech.progress * 100, 'amber')}` : ''}
+        <div class="card-title"><span>${esc(t('tech.title', 'TECH TREE ({done}/{total})', { done: unlocked.length, total: TECH_TREE.length }))}</span><span>${esc(t('tech.patent', 'PATENT ${fee}/w', { fee: state.tech.patentFeesDue }))}</span></div>
+        ${state.tech.researching ? `<div class="help-line">${esc(t('tech.researching', 'Researching: {name} ({pct}%)', { name: resDef ? td('tech', resDef.id, 'label', resDef.label) : state.tech.researching, pct: Math.round(state.tech.progress * 100) }))}</div>${barHtml(state.tech.progress * 100, 'amber')}` : ''}
       </div>
       ${TECH_TREE.map((node) => {
         const done = unlocked.includes(node.id);
         const prereqOk = node.prereqs.every((p) => unlocked.includes(p));
         return `
         <div class="tech-item ${done ? 'unlocked' : ''}">
-          <div class="tech-name">${node.branch}: ${node.label}</div>
-          <div class="tech-meta">${node.effect}</div>
-          <div class="tech-trade">Side effect: ${node.tradeoff}</div>
-          ${done ? '<div class="green" style="font-size:8px;font-weight:700">UNLOCKED</div>' : `<div class="btn-row"><button class="ctrl-btn xs" data-res="${node.id}" ${!prereqOk ? 'disabled' : ''}>RESEARCH ($${node.costCredits}/${node.stamps}S)</button><button class="ctrl-btn xs" data-unl="${node.id}" ${!prereqOk ? 'disabled' : ''}>INSTANT</button></div>`}
+          <div class="tech-name">${esc(tBranch(node.branch))}: ${esc(td('tech', node.id, 'label', node.label))}</div>
+          <div class="tech-meta">${esc(td('tech', node.id, 'effect', node.effect))}</div>
+          <div class="tech-trade">${esc(t('tech.tradeoff', 'Side effect: {txt}', { txt: td('tech', node.id, 'tradeoff', node.tradeoff) }))}</div>
+          ${done ? `<div class="green" style="font-size:8px;font-weight:700">${t('tech.unlocked', 'UNLOCKED')}</div>` : `<div class="btn-row"><button class="ctrl-btn xs" data-res="${node.id}" ${!prereqOk ? 'disabled' : ''}>${esc(t('tech.research', 'RESEARCH (${cost}/{stamps}S)', { cost: node.costCredits, stamps: node.stamps }))}</button><button class="ctrl-btn xs" data-unl="${node.id}" ${!prereqOk ? 'disabled' : ''}>${t('tech.instant', 'INSTANT')}</button></div>`}
         </div>`;
       }).join('')}`;
 
@@ -1701,32 +1763,32 @@ function renderActiveTab(state, force) {
     const gears = state.world.adaptationProfile.activeGears || [];
     const rxTotal = Object.values(state.chemistry.reactionCounts || {}).reduce((a, b) => a + b, 0);
     const tileRows = tile ? [
-      ['Coords', `(${tile.x},${tile.y},Z${tile.z}) ${tile.sector}`],
-      ['Surface', SURFACES[tile.surface]?.label || tile.surface],
-      ['Elev / Flow', `${tile.elevation}m / ${state.world.flowField.dist[tileIndex(tile.x, tile.y)] >= 999999 ? 'BLK' : state.world.flowField.dist[tileIndex(tile.x, tile.y)].toFixed(1)}`],
-      ['Temp / Noise', `${tile.tempC.toFixed(1)}°C / ${tile.noiseDb.toFixed(1)} dB`],
-      ['H2O / Ice', `${Math.round(tile.moisture * 100)}% / ${Math.round(tile.ice * 100)}%`],
-      ['Ping / Volt', `${tile.latencyMs >= 900 ? 'NO' : `${tile.latencyMs}ms`} / ${Math.round(tile.voltage * 100)}%`],
-      ['LOS / Load', `${Math.round(tile.losVisibility * 100)}% / ${tile.loadTons}/${tile.maxLoadTons}t`],
-      ['Waste', `B:${tile.casings} C:${tile.corpses} P:${Math.round((tile.coolantPuddle || 0) * 100)}%`]
+      [t('int.coords', 'Coords'), `(${tile.x},${tile.y},Z${tile.z}) ${tile.sector}`],
+      [t('int.surface', 'Surface'), td('surfaces', tile.surface, 'label', SURFACES[tile.surface]?.label || tile.surface)],
+      [t('int.elevFlow', 'Elev / Flow'), `${tile.elevation}m / ${state.world.flowField.dist[tileIndex(tile.x, tile.y)] >= 999999 ? 'BLK' : state.world.flowField.dist[tileIndex(tile.x, tile.y)].toFixed(1)}`],
+      [t('int.tempNoise', 'Temp / Noise'), `${tile.tempC.toFixed(1)}°C / ${tile.noiseDb.toFixed(1)} dB`],
+      [t('int.h2oIce', 'H2O / Ice'), `${Math.round(tile.moisture * 100)}% / ${Math.round(tile.ice * 100)}%`],
+      [t('int.pingVolt', 'Ping / Volt'), `${tile.latencyMs >= 900 ? 'NO' : `${tile.latencyMs}ms`} / ${Math.round(tile.voltage * 100)}%`],
+      [t('int.losLoad', 'LOS / Load'), `${Math.round(tile.losVisibility * 100)}% / ${tile.loadTons}/${tile.maxLoadTons}t`],
+      [t('int.waste', 'Waste'), `B:${tile.casings} C:${tile.corpses} P:${Math.round((tile.coolantPuddle || 0) * 100)}%`]
     ] : [];
 
     body.innerHTML = `
-      <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.intel)}</div>
+      <div class="tab-manual-intro">${esc(tManualIntro('intel', TAB_MANUAL_INTRO.intel))}</div>
       <div class="panel-card">
-        <div class="card-title"><span>TILE INSPECTOR</span><span>${tile ? tile.sector : '—'}</span></div>
-        ${tile ? `<div class="kv-grid">${tileRows.map(([k, v]) => `<div class="kv-k">${k}</div><div class="kv-v">${v}</div>`).join('')}</div>` : '<div class="empty-msg">Click any tile on the map.</div>'}
+        <div class="card-title"><span>${t('int.tileTitle', 'TILE INSPECTOR')}</span><span>${tile ? tile.sector : '—'}</span></div>
+        ${tile ? `<div class="kv-grid">${tileRows.map(([k, v]) => `<div class="kv-k">${k}</div><div class="kv-v">${v}</div>`).join('')}</div>` : `<div class="empty-msg">${t('int.noTile', 'Click any tile on the map.')}</div>`}
       </div>
       <div class="panel-card">
-        <div class="card-title"><span>COUNTER-INTEL &amp; THREATS</span><span>${state.enemies.active.length} ACT</span></div>
+        <div class="card-title"><span>${t('int.counterTitle', 'COUNTER-INTEL &amp; THREATS')}</span><span>${esc(t('int.activeCount', '{count} ACT', { count: state.enemies.active.length }))}</span></div>
         <div class="kv-grid">
-          <div class="kv-k">Neutrals On Road</div><div class="kv-v">${state.enemies.neutrals.length}</div>
-          <div class="kv-k">Spies Caught</div><div class="kv-v">${state.staff.spiesCaught}</div>
-          <div class="kv-k">Anomalies Detected</div><div class="kv-v ${spiesSuspected ? 'amber' : 'green'}">${spiesSuspected ? 'FLAGGED' : 'CLEAR'}</div>
-          <div class="kv-k">Chem Reactions</div><div class="kv-v">${rxTotal}</div>
-          <div class="kv-k">Adaptation Gears</div><div class="kv-v">${gears.length ? gears.map((g) => ADAPTATION_GEAR.find((x) => x.id === g)?.label.split(' ')[0] || g).join(', ') : 'None'}</div>
+          <div class="kv-k">${t('int.neutrals', 'Neutrals On Road')}</div><div class="kv-v">${state.enemies.neutrals.length}</div>
+          <div class="kv-k">${t('int.spiesCaught', 'Spies Caught')}</div><div class="kv-v">${state.staff.spiesCaught}</div>
+          <div class="kv-k">${t('int.anomalies', 'Anomalies Detected')}</div><div class="kv-v ${spiesSuspected ? 'amber' : 'green'}">${spiesSuspected ? t('int.flagged', 'FLAGGED') : t('int.clear', 'CLEAR')}</div>
+          <div class="kv-k">${t('int.chemRx', 'Chem Reactions')}</div><div class="kv-v">${rxTotal}</div>
+          <div class="kv-k">${t('int.gears', 'Adaptation Gears')}</div><div class="kv-v">${gears.length ? gears.map((g) => { const gd = ADAPTATION_GEAR.find((x) => x.id === g); return gd ? td('adaptationGear', g, 'label', gd.label) : g; }).join(', ') : t('common.none', 'None')}</div>
         </div>
-        <button class="ctrl-btn sm full" id="btn-sec-scan">RUN COUNTER-INTEL SCAN</button>
+        <button class="ctrl-btn sm full" id="btn-sec-scan">${t('int.scan', 'RUN COUNTER-INTEL SCAN')}</button>
       </div>`;
 
     body.querySelector('#btn-sec-scan')?.addEventListener('click', () => {
@@ -1741,60 +1803,60 @@ function renderActiveTab(state, force) {
   const freqs = [...new Set(state.enemies.active.filter((e) => e.shieldFreqHz > 0 && (e.layers?.shield || 0) > 0).map((e) => e.shieldFreqHz))];
   const mismatchedFreqs = freqs.filter((hz) => Math.abs(hz - ov.shieldFreqHz) > 300);
   const shieldWarn = mismatchedFreqs.length
-    ? `<div class="inline-warn"><strong>SHIELD MISMATCH (&gt;300 Hz):</strong> Active shielded enemy at ${mismatchedFreqs.map((hz) => `${hz} Hz`).join(', ')} vs tuned ${ov.shieldFreqHz} Hz — non-EMP shots will bounce &amp; recharge shields!</div>`
+    ? `<div class="inline-warn">${t('ov.shieldWarn', '<strong>SHIELD MISMATCH (&gt;300 Hz):</strong> Active shielded enemy at {active} vs tuned {tuned} Hz — non-EMP shots will bounce &amp; recharge shields!', { active: mismatchedFreqs.map((hz) => `${hz} Hz`).join(', '), tuned: ov.shieldFreqHz })}</div>`
     : '';
   body.innerHTML = `
-    <div class="tab-manual-intro">${esc(TAB_MANUAL_INTRO.overrides)}</div>
+    <div class="tab-manual-intro">${esc(tManualIntro('overrides', TAB_MANUAL_INTRO.overrides))}</div>
     ${shieldWarn}
     <div class="panel-card">
-      <div class="card-title">RADAR &amp; SHIELD HARMONICS</div>
+      <div class="card-title">${t('ov.radarTitle', 'RADAR &amp; SHIELD HARMONICS')}</div>
       <div class="slider-row">
-        <div class="slider-head"><span>Radar Gain</span><strong>${Math.round(ov.radarGain * 100)}%</strong></div>
+        <div class="slider-head"><span>${t('ov.radarGain', 'Radar Gain')}</span><strong>${Math.round(ov.radarGain * 100)}%</strong></div>
         <input type="range" id="ov-radar-gain" min="0.2" max="1.5" step="0.05" value="${ov.radarGain}" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>Radar PRF</span><strong>${ov.radarPrf} Hz</strong></div>
+        <div class="slider-head"><span>${t('ov.radarPrf', 'Radar PRF')}</span><strong>${ov.radarPrf} Hz</strong></div>
         <input type="range" id="ov-radar-prf" min="200" max="1200" step="50" value="${ov.radarPrf}" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>Shield Harmonic Frequency</span><strong>${ov.shieldFreqHz} Hz</strong></div>
+        <div class="slider-head"><span>${t('ov.shieldHz', 'Shield Harmonic Frequency')}</span><strong>${ov.shieldFreqHz} Hz</strong></div>
         <input type="range" id="ov-shield-hz" min="1000" max="5000" step="100" value="${ov.shieldFreqHz}" />
       </div>
-      ${freqs.length ? `<div class="btn-row">${freqs.map((hz) => `<button class="ctrl-btn xs ${ov.shieldFreqHz === hz ? 'active' : ''}" data-hz="${hz}">TUNE ${hz}Hz</button>`).join('')}</div>` : ''}
+      ${freqs.length ? `<div class="btn-row">${freqs.map((hz) => `<button class="ctrl-btn xs ${ov.shieldFreqHz === hz ? 'active' : ''}" data-hz="${hz}">${esc(t('ov.tune', 'TUNE {hz}Hz', { hz }))}</button>`).join('')}</div>` : ''}
       <div class="btn-row">
-        ${ALTITUDE_BANDS.map((b) => `<button class="ctrl-btn xs ${ov.aaAltitudeBand === b.id ? 'active' : ''}" data-band="${b.id}">AA: ${b.id.toUpperCase()}</button>`).join('')}
+        ${ALTITUDE_BANDS.map((b) => `<button class="ctrl-btn xs ${ov.aaAltitudeBand === b.id ? 'active' : ''}" data-band="${b.id}">${esc(t('ov.aaBand', 'AA: {band}', { band: td('altitudeBands', b.id, 'label', b.id.toUpperCase()).split(' ')[0].toUpperCase() }))}</button>`).join('')}
       </div>
     </div>
     <div class="panel-card">
-      <div class="card-title">MANUAL ARTILLERY DIRECTOR</div>
+      <div class="card-title">${t('ov.artTitle', 'MANUAL ARTILLERY DIRECTOR')}</div>
       <div class="slider-row">
-        <div class="slider-head"><span>Elevation</span><strong>${ov.artilleryElevationDeg}°</strong></div>
+        <div class="slider-head"><span>${t('ov.elev', 'Elevation')}</span><strong>${ov.artilleryElevationDeg}°</strong></div>
         <input type="range" id="ov-art-el" min="10" max="80" step="1" value="${ov.artilleryElevationDeg}" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>Azimuth</span><strong>${ov.artilleryAzimuthDeg}°</strong></div>
+        <div class="slider-head"><span>${t('ov.az', 'Azimuth')}</span><strong>${ov.artilleryAzimuthDeg}°</strong></div>
         <input type="range" id="ov-art-az" min="0" max="359" step="1" value="${ov.artilleryAzimuthDeg}" />
       </div>
       <div class="slider-row">
-        <div class="slider-head"><span>Powder Charge</span><strong>${Math.round(ov.artilleryCharge * 100)}%</strong></div>
+        <div class="slider-head"><span>${t('ov.charge', 'Powder Charge')}</span><strong>${Math.round(ov.artilleryCharge * 100)}%</strong></div>
         <input type="range" id="ov-art-ch" min="0.2" max="1.2" step="0.05" value="${ov.artilleryCharge}" />
       </div>
-      <button class="ctrl-btn sm danger-btn full" id="btn-fire-manual">FIRE MANUAL SALVO</button>
+      <button class="ctrl-btn sm danger-btn full" id="btn-fire-manual">${t('ov.fire', 'FIRE MANUAL SALVO')}</button>
     </div>
     <div class="panel-card">
-      <div class="card-title"><span>NUCLEAR &amp; BREAKER SWITCHES</span>${!isUnlocked(state, 'nuclearReactor') ? '<span>NUC 🔒W12</span>' : ''}</div>
+      <div class="card-title"><span>${t('ov.nucTitle', 'NUCLEAR &amp; BREAKER SWITCHES')}</span>${!isUnlocked(state, 'nuclearReactor') ? '<span>NUC 🔒W12</span>' : ''}</div>
       <div class="slider-row ${!isUnlocked(state, 'nuclearReactor') ? 'locked-ctrl' : ''}">
-        <div class="slider-head"><span>Control Rod %</span><strong>${Math.round(r.controlRodPct)}%</strong></div>
+        <div class="slider-head"><span>${t('ov.rods', 'Control Rod %')}</span><strong>${Math.round(r.controlRodPct)}%</strong></div>
         <input type="range" id="ov-rods" min="0" max="100" value="${Math.round(r.controlRodPct)}" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''} />
       </div>
       <div class="slider-row ${!isUnlocked(state, 'nuclearReactor') ? 'locked-ctrl' : ''}">
-        <div class="slider-head"><span>Coolant Valve %</span><strong>${Math.round(r.coolantValvePct)}%</strong></div>
+        <div class="slider-head"><span>${t('ov.cool', 'Coolant Valve %')}</span><strong>${Math.round(r.coolantValvePct)}%</strong></div>
         <input type="range" id="ov-cool" min="0" max="100" value="${Math.round(r.coolantValvePct)}" ${!isUnlocked(state, 'nuclearReactor') ? 'disabled' : ''} />
       </div>
       <div class="btn-row">
         ${['A', 'B', 'C'].map((sid) => {
           const tripped = state.power.sectors[sid].breakerTripped;
-          return `<button class="ctrl-btn sm ${tripped ? 'danger-btn' : 'good-active'}" data-flip-brk="${sid}">SEC ${sid}: ${tripped ? 'OPEN' : 'CLOSED'}</button>`;
+          return `<button class="ctrl-btn sm ${tripped ? 'danger-btn' : 'good-active'}" data-flip-brk="${sid}">${esc(tripped ? t('ov.secOpen', 'SEC {sid}: OPEN', { sid }) : t('ov.secClosed', 'SEC {sid}: CLOSED', { sid }))}</button>`;
         }).join('')}
       </div>
     </div>`;

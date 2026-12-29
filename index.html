@@ -11,29 +11,29 @@
     <!-- Top Submarine Command Bar -->
     <header id="top-bar">
       <div class="brand-cluster">
-        <span class="led led-green" id="sys-led" title="Simulation Engine Status"></span>
+        <span class="led led-green" id="sys-led" title="Simulation Engine Status" data-i18n-title="top.sysLedTitle"></span>
         <div class="brand-text">
-          <div class="brand-title">OVERCOMPLICATED TD</div>
-          <div class="brand-sub">BUREAUCRATIC WARFARE</div>
+          <div class="brand-title" data-i18n="brand.title">OVERCOMPLICATED TD</div>
+          <div class="brand-sub" data-i18n="brand.sub">BUREAUCRATIC WARFARE</div>
         </div>
       </div>
 
       <div class="top-group">
-        <label class="field-label" for="preset-select">SITE</label>
-        <select id="preset-select" class="ctrl-select" title="Switch Starting Site Preset">
-          <option value="starter_site">Pre-Wired Starter Site</option>
-          <option value="blank_lot">Blank Lot</option>
+        <label class="field-label" for="preset-select" data-i18n="top.site">SITE</label>
+        <select id="preset-select" class="ctrl-select" title="Switch Starting Site Preset" data-i18n-title="top.presetTitle">
+          <option value="starter_site" data-i18n="top.presetStarter">Pre-Wired Starter Site</option>
+          <option value="blank_lot" data-i18n="top.presetBlank">Blank Lot</option>
         </select>
-        <select id="mode-select" class="ctrl-select" title="Switch Game Mode (resets current run)">
-          <option value="progressive">Progressive Campaign</option>
-          <option value="full_chaos">Full Chaos</option>
+        <select id="mode-select" class="ctrl-select" title="Switch Game Mode (resets current run)" data-i18n-title="top.modeTitle">
+          <option value="progressive" data-i18n="top.modeProgressive">Progressive Campaign</option>
+          <option value="full_chaos" data-i18n="top.modeChaos">Full Chaos</option>
         </select>
-        <button id="btn-reset-site" class="ctrl-btn sm" title="Reset current preset">RST</button>
+        <button id="btn-reset-site" class="ctrl-btn sm" title="Reset current preset" data-i18n-title="top.resetTitle" data-i18n="top.reset">RST</button>
       </div>
 
       <div class="top-group stat-pill-row">
         <div class="stat-pill">
-          <span class="lbl">WAVE</span>
+          <span class="lbl" data-i18n="top.wave">WAVE</span>
           <span class="val" id="hud-wave">1/20</span>
         </div>
         <div class="stat-pill">
@@ -41,14 +41,14 @@
           <span class="val amber" id="hud-wave-timer">45s</span>
         </div>
         <div class="stat-pill">
-          <span class="lbl">HQ</span>
+          <span class="lbl" data-i18n="top.hq">HQ</span>
           <span class="val green" id="hud-hq">1000</span>
         </div>
-        <div class="stat-pill" title="Total enemies destroyed">
-          <span class="lbl">KILLS</span>
+        <div class="stat-pill" title="Total enemies destroyed" data-i18n-title="top.killsTitle">
+          <span class="lbl" data-i18n="top.kills">KILLS</span>
           <span class="val cyan" id="hud-kills">0</span>
         </div>
-        <button id="btn-start-wave" class="ctrl-btn sm" title="Dispatch next wave immediately">SEND</button>
+        <button id="btn-start-wave" class="ctrl-btn sm" title="Dispatch next wave immediately" data-i18n-title="top.sendTitle" data-i18n="top.send">SEND</button>
       </div>
 
       <div class="top-group resources-bar" id="resources-bar"></div>
@@ -62,30 +62,31 @@
       </div>
 
       <div class="top-group sim-controls">
-        <button id="btn-pause" class="ctrl-btn sm" title="Tactical Pause (Space)">PAUSE</button>
-        <button id="btn-plan" class="ctrl-btn sm" title="Planning Mode (P)">PLAN</button>
+        <button id="btn-pause" class="ctrl-btn sm" title="Tactical Pause (Space)" data-i18n-title="top.pauseTitle" data-i18n="top.pause">PAUSE</button>
+        <button id="btn-plan" class="ctrl-btn sm" title="Planning Mode (P)" data-i18n-title="top.planTitle" data-i18n="top.plan">PLAN</button>
         <div id="speed-buttons" class="speed-strip"></div>
       </div>
 
       <div class="top-group gfx-controls">
-        <label class="field-label" for="gfx-quality">GFX</label>
-        <select id="gfx-quality" class="ctrl-select" title="Graphics Quality (Low / Balanced / High)">
-          <option value="low">Low</option>
-          <option value="balanced" selected>Balanced</option>
-          <option value="high">High</option>
+        <label class="field-label" for="gfx-quality" data-i18n="top.gfx">GFX</label>
+        <select id="gfx-quality" class="ctrl-select" title="Graphics Quality (Low / Balanced / High)" data-i18n-title="top.gfxTitle">
+          <option value="low" data-i18n="top.gfxLow">Low</option>
+          <option value="balanced" selected data-i18n="top.gfxBalanced">Balanced</option>
+          <option value="high" data-i18n="top.gfxHigh">High</option>
         </select>
-        <button id="btn-shake" class="ctrl-btn sm" title="Toggle explosion micro camera shake">SHAKE</button>
-        <button id="btn-scanlines" class="ctrl-btn sm" title="Toggle subtle viewport scanlines">SCAN</button>
+        <button id="btn-shake" class="ctrl-btn sm" title="Toggle explosion micro camera shake" data-i18n-title="top.shakeTitle" data-i18n="top.shake">SHAKE</button>
+        <button id="btn-scanlines" class="ctrl-btn sm" title="Toggle subtle viewport scanlines" data-i18n-title="top.scanTitle" data-i18n="top.scan">SCAN</button>
       </div>
 
       <div class="top-group save-controls">
-        <button id="btn-manual-top" class="ctrl-btn sm" title="Open Field Manual (H)">? MANUAL</button>
-        <button id="btn-mute" class="ctrl-btn sm" title="Mute/Unmute Web Audio (M)">SFX</button>
-        <button id="btn-save" class="ctrl-btn sm" title="Save to localStorage">SAVE</button>
-        <button id="btn-load" class="ctrl-btn sm" title="Load from localStorage">LOAD</button>
-        <button id="btn-export" class="ctrl-btn sm" title="Export JSON save file">EXP</button>
-        <button id="btn-import" class="ctrl-btn sm" title="Import JSON save file">IMP</button>
-        <button id="btn-scram-top" class="ctrl-btn sm danger-btn" title="Emergency Reactor SCRAM">SCRAM</button>
+        <button id="btn-lang" class="ctrl-btn sm lang-btn" title="Switch language English / Vietnamese" data-i18n-title="top.langTitle">EN</button>
+        <button id="btn-manual-top" class="ctrl-btn sm" title="Open Field Manual (H)" data-i18n-title="top.manualTitle" data-i18n="top.manual">? MANUAL</button>
+        <button id="btn-mute" class="ctrl-btn sm" title="Mute/Unmute Web Audio (M)" data-i18n-title="top.muteTitle" data-i18n="top.sfx">SFX</button>
+        <button id="btn-save" class="ctrl-btn sm" title="Save to localStorage" data-i18n-title="top.saveTitle" data-i18n="top.save">SAVE</button>
+        <button id="btn-load" class="ctrl-btn sm" title="Load from localStorage" data-i18n-title="top.loadTitle" data-i18n="top.load">LOAD</button>
+        <button id="btn-export" class="ctrl-btn sm" title="Export JSON save file" data-i18n-title="top.expTitle" data-i18n="top.exp">EXP</button>
+        <button id="btn-import" class="ctrl-btn sm" title="Import JSON save file" data-i18n-title="top.impTitle" data-i18n="top.imp">IMP</button>
+        <button id="btn-scram-top" class="ctrl-btn sm danger-btn" title="Emergency Reactor SCRAM" data-i18n-title="top.scramTitle">SCRAM</button>
         <input type="file" id="import-file-input" accept="application/json" hidden />
       </div>
     </header>
@@ -95,12 +96,12 @@
       <!-- Left Rail: Z-Layers & 12 Live Heatmap Overlays -->
       <aside id="left-rail">
         <section class="rail-section">
-          <div class="section-head">Z-LAYER <span class="hint">[1-4 / 0]</span></div>
+          <div class="section-head"><span data-i18n="rail.zLayer">Z-LAYER</span> <span class="hint">[1-4 / 0]</span></div>
           <div id="z-layer-buttons" class="z-stack"></div>
         </section>
 
         <section class="rail-section grow">
-          <div class="section-head">HEATMAP OVERLAYS <span class="hint">(12 LIVE)</span></div>
+          <div class="section-head"><span data-i18n="rail.overlays">HEATMAP OVERLAYS</span> <span class="hint" data-i18n="rail.overlaysHint">(12 LIVE)</span></div>
           <div id="overlay-buttons" class="overlay-list"></div>
         </section>
       </aside>
@@ -118,11 +119,11 @@
           TILE: — | SECTOR: — | ZOOM: 100%
         </div>
         <div class="vp-overlay vp-bottom-right" id="vp-cam-pills">
-          <button id="btn-cam-reset" class="ctrl-btn xs">MAP</button>
-          <button id="btn-cam-starter" class="ctrl-btn xs">SITE</button>
-          <button id="btn-cam-hq" class="ctrl-btn xs">HQ</button>
+          <button id="btn-cam-reset" class="ctrl-btn xs" data-i18n="vp.camMap">MAP</button>
+          <button id="btn-cam-starter" class="ctrl-btn xs" data-i18n="vp.camSite">SITE</button>
+          <button id="btn-cam-hq" class="ctrl-btn xs" data-i18n="vp.camHq">HQ</button>
         </div>
-        <button id="btn-toggle-drawer" class="vp-overlay vp-top-right ctrl-btn sm" title="Toggle Command Drawer">
+        <button id="btn-toggle-drawer" class="vp-overlay vp-top-right ctrl-btn sm" title="Toggle Command Drawer" data-i18n-title="vp.drawerTitle" data-i18n="vp.drawerOpen">
           DRAWER ▸
         </button>
         <div id="unlock-banner" class="unlock-banner hidden"></div>
@@ -132,10 +133,10 @@
       <!-- Right Collapsible 10-Tab Command Drawer -->
       <aside id="right-drawer">
         <div class="drawer-header">
-          <span>COMMAND DECK</span>
+          <span data-i18n="drawer.title">COMMAND DECK</span>
           <div class="drawer-header-right">
-            <span class="hint">[TAB] cycle · [B] grid</span>
-            <button id="btn-drawer-help" class="ctrl-btn xs" title="Open Field Manual section for this tab">?</button>
+            <span class="hint" data-i18n="drawer.hint">[TAB] cycle · [B] grid</span>
+            <button id="btn-drawer-help" class="ctrl-btn xs" title="Open Field Manual section for this tab" data-i18n-title="drawer.helpTitle">?</button>
           </div>
         </div>
         <div id="drawer-tabs" class="tab-grid"></div>
@@ -145,7 +146,7 @@
 
     <!-- Bottom Scrolling Telemetry Ticker -->
     <footer id="telemetry-bar">
-      <div class="ticker-label">TELEMETRY</div>
+      <div class="ticker-label" data-i18n="ticker.label">TELEMETRY</div>
       <div id="telemetry-log" class="ticker-feed"></div>
     </footer>
 
@@ -156,8 +157,8 @@
         <div class="modal-body" id="endgame-reason"></div>
         <div class="modal-stats" id="endgame-stats"></div>
         <div class="btn-row">
-          <button id="btn-endgame-endless" class="ctrl-btn active hidden">CONTINUE ENDLESS</button>
-          <button id="btn-endgame-restart" class="ctrl-btn">RESTART SITE</button>
+          <button id="btn-endgame-endless" class="ctrl-btn active hidden" data-i18n="end.endless">CONTINUE ENDLESS</button>
+          <button id="btn-endgame-restart" class="ctrl-btn" data-i18n="end.restart">RESTART SITE</button>
         </div>
       </div>
     </div>
@@ -176,32 +177,32 @@
           </div>
         </div>
         <div class="guide-section">
-          <div class="guide-sec-lbl">WHAT HAPPENED</div>
+          <div class="guide-sec-lbl" data-i18n="guide.what">WHAT HAPPENED</div>
           <div class="guide-sec-txt" id="guide-modal-what"></div>
         </div>
         <div class="guide-section">
-          <div class="guide-sec-lbl">WHY IT HAPPENED</div>
+          <div class="guide-sec-lbl" data-i18n="guide.why">WHY IT HAPPENED</div>
           <div class="guide-sec-txt" id="guide-modal-why"></div>
         </div>
         <div class="guide-section guide-section-fix">
-          <div class="guide-sec-lbl">HOW TO FIX</div>
+          <div class="guide-sec-lbl" data-i18n="guide.fix">HOW TO FIX</div>
           <div class="guide-sec-txt" id="guide-modal-fix"></div>
         </div>
         <div class="guide-meta-line" id="guide-modal-meta"></div>
         <div class="guide-toggles">
           <label class="unlock-toggle">
             <input type="checkbox" id="chk-guide-autopause" checked />
-            Auto-Pause on Incident
+            <span data-i18n="guide.autoPause">Auto-Pause on Incident</span>
           </label>
           <label class="unlock-toggle">
             <input type="checkbox" id="chk-guide-enabled" checked />
-            Popups Enabled
+            <span data-i18n="guide.popupsEnabled">Popups Enabled</span>
           </label>
         </div>
         <div class="btn-row">
-          <button id="btn-guide-jump" class="ctrl-btn active hidden">JUMP</button>
-          <button id="btn-guide-manual" class="ctrl-btn">OPEN MANUAL</button>
-          <button id="btn-guide-dismiss" class="ctrl-btn good-active">DISMISS</button>
+          <button id="btn-guide-jump" class="ctrl-btn active hidden" data-i18n="guide.jump">JUMP</button>
+          <button id="btn-guide-manual" class="ctrl-btn" data-i18n="guide.openManual">OPEN MANUAL</button>
+          <button id="btn-guide-dismiss" class="ctrl-btn good-active" data-i18n="guide.dismiss">DISMISS</button>
         </div>
       </div>
     </div>
@@ -211,19 +212,19 @@
       <div class="modal-card manual-modal-card">
         <div class="manual-head">
           <div>
-            <div class="guide-form-code">OVERCOMPLICATED TD · TECHNICAL MANUAL REV 6.0</div>
-            <div class="modal-title" id="manual-modal-title">FIELD MANUAL</div>
+            <div class="guide-form-code" data-i18n="manual.code">OVERCOMPLICATED TD · TECHNICAL MANUAL REV 6.0</div>
+            <div class="modal-title" id="manual-modal-title" data-i18n="manual.title">FIELD MANUAL</div>
           </div>
           <div class="manual-head-actions">
             <label class="unlock-toggle">
               <input type="checkbox" id="chk-manual-enabled" checked />
-              Popups
+              <span data-i18n="manual.popups">Popups</span>
             </label>
             <label class="unlock-toggle">
               <input type="checkbox" id="chk-manual-autopause" checked />
-              Auto-Pause
+              <span data-i18n="manual.autoPause">Auto-Pause</span>
             </label>
-            <button id="btn-manual-close" class="ctrl-btn sm">CLOSE [ESC]</button>
+            <button id="btn-manual-close" class="ctrl-btn sm" data-i18n="manual.close">CLOSE [ESC]</button>
           </div>
         </div>
         <div id="manual-tabs" class="manual-tabs"></div>

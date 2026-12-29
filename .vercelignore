@@ -1,0 +1,9 @@
+SPEC.md
+*.zip
+*.bak
+*.tmp
+*~
+*.log
+.git/
+.gitignore
+Overcomplicated TD/

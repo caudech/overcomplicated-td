@@ -1,0 +1,25 @@
+# Vercel deployment metadata
+.vercel/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# Archives & backups
+*.zip
+*.tar.gz
+*.bak
+*.tmp
+
+# Local scratch & logs
+*.log
+scratch/
+.env
+.env.*
+
+# Nested empty starter git folder
+Overcomplicated TD/

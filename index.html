@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OVERCOMPLICATED TD: Bureaucratic Warfare</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Submarine Command Bar -->
+    <header id="top-bar">
+      <div class="brand-cluster">
+        <span class="led led-green" id="sys-led" title="Simulation Engine Status"></span>
+        <div class="brand-text">
+          <div class="brand-title">OVERCOMPLICATED TD</div>
+          <div class="brand-sub">BUREAUCRATIC WARFARE</div>
+        </div>
+      </div>
+
+      <div class="top-group">
+        <label class="field-label" for="preset-select">SITE</label>
+        <select id="preset-select" class="ctrl-select" title="Switch Starting Site Preset">
+          <option value="starter_site">Pre-Wired Starter Site</option>
+          <option value="blank_lot">Blank Lot</option>
+        </select>
+        <select id="mode-select" class="ctrl-select" title="Switch Game Mode (resets current run)">
+          <option value="progressive">Progressive Campaign</option>
+          <option value="full_chaos">Full Chaos</option>
+        </select>
+        <button id="btn-reset-site" class="ctrl-btn sm" title="Reset current preset">RST</button>
+      </div>
+
+      <div class="top-group stat-pill-row">
+        <div class="stat-pill">
+          <span class="lbl">WAVE</span>
+          <span class="val" id="hud-wave">1/20</span>
+        </div>
+        <div class="stat-pill">
+          <span class="lbl">T-</span>
+          <span class="val amber" id="hud-wave-timer">45s</span>
+        </div>
+        <div class="stat-pill">
+          <span class="lbl">HQ</span>
+          <span class="val green" id="hud-hq">1000</span>
+        </div>
+        <button id="btn-start-wave" class="ctrl-btn sm" title="Dispatch next wave immediately">SEND</button>
+      </div>
+
+      <div class="top-group resources-bar" id="resources-bar"></div>
+
+      <div class="top-group env-cluster">
+        <span id="hud-clock" class="mono-val">D1 09:30</span>
+        <span id="hud-season" class="badge">SPR</span>
+        <span id="hud-weather" class="badge">CLR</span>
+        <span id="hud-temp" class="mono-val">19°C</span>
+        <span id="hud-wind" class="mono-val">2.2m/s</span>
+      </div>
+
+      <div class="top-group sim-controls">
+        <button id="btn-pause" class="ctrl-btn sm" title="Tactical Pause (Space)">PAUSE</button>
+        <button id="btn-plan" class="ctrl-btn sm" title="Planning Mode (P)">PLAN</button>
+        <div id="speed-buttons" class="speed-strip"></div>
+      </div>
+
+      <div class="top-group gfx-controls">
+        <label class="field-label" for="gfx-quality">GFX</label>
+        <select id="gfx-quality" class="ctrl-select" title="Graphics Quality (Low / Balanced / High)">
+          <option value="low">Low</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="high">High</option>
+        </select>
+        <button id="btn-shake" class="ctrl-btn sm" title="Toggle explosion micro camera shake">SHAKE</button>
+        <button id="btn-scanlines" class="ctrl-btn sm" title="Toggle subtle viewport scanlines">SCAN</button>
+      </div>
+
+      <div class="top-group save-controls">
+        <button id="btn-mute" class="ctrl-btn sm" title="Mute/Unmute Web Audio (M)">SFX</button>
+        <button id="btn-save" class="ctrl-btn sm" title="Save to localStorage">SAVE</button>
+        <button id="btn-load" class="ctrl-btn sm" title="Load from localStorage">LOAD</button>
+        <button id="btn-export" class="ctrl-btn sm" title="Export JSON save file">EXP</button>
+        <button id="btn-import" class="ctrl-btn sm" title="Import JSON save file">IMP</button>
+        <button id="btn-scram-top" class="ctrl-btn sm danger-btn" title="Emergency Reactor SCRAM">SCRAM</button>
+        <input type="file" id="import-file-input" accept="application/json" hidden />
+      </div>
+    </header>
+
+    <!-- Main 3-Column Cockpit Body -->
+    <div id="cockpit-body">
+      <!-- Left Rail: Z-Layers & 12 Live Heatmap Overlays -->
+      <aside id="left-rail">
+        <section class="rail-section">
+          <div class="section-head">Z-LAYER <span class="hint">[1-4 / 0]</span></div>
+          <div id="z-layer-buttons" class="z-stack"></div>
+        </section>
+
+        <section class="rail-section grow">
+          <div class="section-head">HEATMAP OVERLAYS <span class="hint">(12 LIVE)</span></div>
+          <div id="overlay-buttons" class="overlay-list"></div>
+        </section>
+      </aside>
+
+      <!-- Center 2.5D Viewport -->
+      <main id="viewport">
+        <canvas id="game-canvas"></canvas>
+        <div class="vp-vignette" aria-hidden="true"></div>
+        <div class="vp-scanlines hidden" id="vp-scanlines" aria-hidden="true"></div>
+        <div class="vp-overlay vp-top-left" id="vp-status-badge">
+          <span class="led led-green" id="mode-led"></span>
+          <span id="mode-text">LIVE · 1x · Z0</span>
+        </div>
+        <div class="vp-overlay vp-bottom-left" id="vp-cursor-badge">
+          TILE: — | SECTOR: — | ZOOM: 100%
+        </div>
+        <div class="vp-overlay vp-bottom-right" id="vp-cam-pills">
+          <button id="btn-cam-reset" class="ctrl-btn xs">MAP</button>
+          <button id="btn-cam-starter" class="ctrl-btn xs">SITE</button>
+          <button id="btn-cam-hq" class="ctrl-btn xs">HQ</button>
+        </div>
+        <button id="btn-toggle-drawer" class="vp-overlay vp-top-right ctrl-btn sm" title="Toggle Command Drawer">
+          DRAWER ▸
+        </button>
+        <div id="unlock-banner" class="unlock-banner hidden"></div>
+      </main>
+
+      <!-- Right Collapsible 10-Tab Command Drawer -->
+      <aside id="right-drawer">
+        <div class="drawer-header">
+          <span>COMMAND DECK</span>
+          <span class="hint">[TAB] cycle · [B] grid</span>
+        </div>
+        <div id="drawer-tabs" class="tab-grid"></div>
+        <div id="drawer-tab-body" class="drawer-body"></div>
+      </aside>
+    </div>
+
+    <!-- Bottom Scrolling Telemetry Ticker -->
+    <footer id="telemetry-bar">
+      <div class="ticker-label">TELEMETRY</div>
+      <div id="telemetry-log" class="ticker-feed"></div>
+    </footer>
+
+    <!-- Victory / Defeat Overlay Modal -->
+    <div id="endgame-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title" id="endgame-title">STATUS</div>
+        <div class="modal-body" id="endgame-reason"></div>
+        <div class="modal-stats" id="endgame-stats"></div>
+        <div class="btn-row">
+          <button id="btn-endgame-endless" class="ctrl-btn active hidden">CONTINUE ENDLESS</button>
+          <button id="btn-endgame-restart" class="ctrl-btn">RESTART SITE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

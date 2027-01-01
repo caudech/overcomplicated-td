@@ -79,6 +79,7 @@ import {
   applyDomTranslations,
   getLang,
   onLangChange,
+  setLang,
   t,
   tBranch,
   tDmgType,
@@ -90,6 +91,15 @@ import {
   td,
   toggleLang
 } from '../i18n/index.js';
+import {
+  computeMinimumViableDefense,
+  getActiveStepIndex,
+  getOnboardingPersisted,
+  getOnboardingRuntime,
+  setBootSelection,
+  setShowOnStart,
+  toggleChecklistCollapsed
+} from '../sim/onboarding.js';
 
 export const DRAWER_TABS = [
   { id: 'build', label: 'Build' },
@@ -131,6 +141,8 @@ let lastGuideModalKey = '';
 let lastGuideToastKey = '';
 let lastManualKey = '';
 let lastUnlockBannerKey = '';
+let lastBootModalKey = '';
+let lastChecklistKey = '';
 let lastHoverTooltipKey = '';
 let cachedTooltipW = 220;
 let cachedTooltipH = 120;
@@ -426,6 +438,15 @@ export function initHud(getState, actions) {
     chkManualEnabled: document.getElementById('chk-manual-enabled'),
     chkManualAutoPause: document.getElementById('chk-manual-autopause'),
     btnManualClose: document.getElementById('btn-manual-close'),
+    btnManualReplay: document.getElementById('btn-manual-replay'),
+    bootModal: document.getElementById('boot-briefing-modal'),
+    btnBootLangEn: document.getElementById('btn-boot-lang-en'),
+    btnBootLangVi: document.getElementById('btn-boot-lang-vi'),
+    bootTier0Bullets: document.getElementById('boot-tier0-bullets'),
+    chkBootDontShow: document.getElementById('chk-boot-dont-show'),
+    btnBootSkip: document.getElementById('btn-boot-skip'),
+    btnBootStart: document.getElementById('btn-boot-start'),
+    onboardingChecklist: document.getElementById('onboarding-checklist'),
     gfxQuality: document.getElementById('gfx-quality'),
     btnShake: document.getElementById('btn-shake'),
     btnScanlines: document.getElementById('btn-scanlines'),
@@ -480,6 +501,8 @@ export function initHud(getState, actions) {
     lastGuideToastKey = '';
     lastManualKey = '';
     lastUnlockBannerKey = '';
+    lastBootModalKey = '';
+    lastChecklistKey = '';
     lastHoverTooltipKey = '';
     buildStaticBars();
     buildManualTabs();
@@ -509,6 +532,48 @@ export function initHud(getState, actions) {
   els.btnManualClose?.addEventListener('click', () => {
     playSfx('uiClick');
     closeFieldManual();
+  });
+  els.btnManualReplay?.addEventListener('click', () => {
+    playSfx('uiClick');
+    closeFieldManual();
+    actionsRef.replayWalkthrough?.();
+  });
+  els.btnBootLangEn?.addEventListener('click', () => {
+    playSfx('uiClick');
+    setLang('en');
+  });
+  els.btnBootLangVi?.addEventListener('click', () => {
+    playSfx('uiClick');
+    setLang('vi');
+  });
+  els.bootModal?.querySelectorAll('[data-boot-mode]').forEach((card) => {
+    card.addEventListener('click', () => {
+      playSfx('uiClick');
+      setBootSelection({ gameMode: card.dataset.bootMode });
+      lastBootModalKey = '';
+      renderBootBriefing(getStateRef());
+    });
+  });
+  els.bootModal?.querySelectorAll('[data-boot-site]').forEach((card) => {
+    card.addEventListener('click', () => {
+      playSfx('uiClick');
+      setBootSelection({ presetId: card.dataset.bootSite });
+      lastBootModalKey = '';
+      renderBootBriefing(getStateRef());
+    });
+  });
+  els.chkBootDontShow?.addEventListener('change', (ev) => {
+    setShowOnStart(!ev.target.checked);
+  });
+  els.btnBootStart?.addEventListener('click', () => {
+    playSfx('stampThud');
+    if (els.chkBootDontShow) setShowOnStart(!els.chkBootDontShow.checked);
+    actionsRef.startGuidedShift?.();
+  });
+  els.btnBootSkip?.addEventListener('click', () => {
+    playSfx('uiClick');
+    if (els.chkBootDontShow) setShowOnStart(!els.chkBootDontShow.checked);
+    actionsRef.skipToLiveCommand?.();
   });
   els.manualModal?.addEventListener('click', (ev) => {
     if (ev.target === els.manualModal) closeFieldManual();
@@ -680,6 +745,11 @@ export function syncHud(state) {
   // Non-blocking Unlock Briefing Banner
   renderUnlockBanner(state);
 
+  // Onboarding: Boot Briefing Modal, First Shift Checklist & UI Spotlight Rings
+  renderBootBriefing(state);
+  renderOnboardingChecklist(state);
+  syncOnboardingSpotlights(state);
+
   // Incident Memo Modal, Toast & Field Manual sync
   renderGuideModal(state);
   renderGuideToast(state);
@@ -756,7 +826,7 @@ export function updateHud(state) {
     return;
   }
 
-  const key = `${state.meta.activeDrawerTab}|${state.meta.selectedTile?.x},${state.meta.selectedTile?.y},${state.meta.selectedTile?.z}|${state.meta.activeTool}|${state.meta.selectedBuildType}|${state.meta.selectedFoundation}|${state.meta.buildRotation}|${state.planningQueue.length}|${state.staff.roster.length}|${state.staff.strikeActive}|${state.bureaucracy.injunctionActive}|${state.bureaucracy.loans.length}|${state.tech.unlocked.length}|${state.power.sectors.A.breakerTripped}${state.power.sectors.B.breakerTripped}${state.power.sectors.C.breakerTripped}|${Math.floor(state.meta.simTime * 2)}`;
+  const key = `${state.meta.activeDrawerTab}|${state.meta.selectedTile?.x},${state.meta.selectedTile?.y},${state.meta.selectedTile?.z}|${state.meta.activeTool}|${state.meta.selectedBuildType}|${state.meta.selectedFoundation}|${state.meta.buildRotation}|${state.planningQueue.length}|${state.structures.length}|${state.towers.length}|${state.meta.wavesCleared || 0}|${state.staff.roster.length}|${state.staff.strikeActive}|${state.bureaucracy.injunctionActive}|${state.bureaucracy.loans.length}|${state.tech.unlocked.length}|${state.power.sectors.A.breakerTripped}${state.power.sectors.B.breakerTripped}${state.power.sectors.C.breakerTripped}|${Math.floor(state.meta.simTime * 2)}`;
   if (key !== lastStructuralKey) {
     lastStructuralKey = key;
     renderActiveTab(state, false);
@@ -1319,10 +1389,160 @@ function renderFieldManual(state, force = false) {
   }));
 }
 
+function renderBootBriefing(state) {
+  if (!els.bootModal) return;
+  const rt = getOnboardingRuntime();
+  const p = getOnboardingPersisted();
+  if (!rt.bootModalOpen) {
+    if (lastBootModalKey !== '') {
+      lastBootModalKey = '';
+      els.bootModal.classList.add('hidden');
+    }
+    return;
+  }
+  const lang = getLang();
+  const key = `${lang}|${rt.bootGameMode}|${rt.bootPresetId}|${p.showOnStart}`;
+  if (key === lastBootModalKey) return;
+  lastBootModalKey = key;
+
+  els.bootModal.classList.remove('hidden');
+  els.btnBootLangEn?.classList.toggle('active', lang === 'en');
+  els.btnBootLangVi?.classList.toggle('active', lang === 'vi');
+  els.bootModal.querySelectorAll('[data-boot-mode]').forEach((card) => {
+    card.classList.toggle('selected', card.dataset.bootMode === rt.bootGameMode);
+  });
+  els.bootModal.querySelectorAll('[data-boot-site]').forEach((card) => {
+    card.classList.toggle('selected', card.dataset.bootSite === rt.bootPresetId);
+  });
+  if (els.chkBootDontShow) {
+    els.chkBootDontShow.checked = !p.showOnStart;
+  }
+  if (els.bootTier0Bullets) {
+    const t0 = tTierBrief(0, TIER_BRIEFING_BULLETS[0]);
+    const bullets = t0?.bullets || [];
+    els.bootTier0Bullets.innerHTML = bullets.map((b) => `<li>${esc(b)}</li>`).join('');
+  }
+}
+
+function renderOnboardingChecklist(state) {
+  const el = els.onboardingChecklist;
+  if (!el) return;
+  const rt = getOnboardingRuntime();
+  const p = getOnboardingPersisted();
+  if (!rt.checklistActive || rt.bootModalOpen) {
+    if (lastChecklistKey !== '') {
+      lastChecklistKey = '';
+      el.classList.add('hidden');
+    }
+    return;
+  }
+
+  const doneCount = rt.stepDone.filter(Boolean).length;
+  const allDone = p.completed || doneCount >= 5;
+  const activeIdx = allDone ? -1 : getActiveStepIndex();
+  const lang = getLang();
+  const key = `${lang}|${state.meta.presetId}|${rt.checklistCollapsed}|${rt.stepDone.join('')}|${rt.step4ModeToggled}|${rt.step4ItemPlaced}|${allDone}|${activeIdx}`;
+  if (key === lastChecklistKey) return;
+  lastChecklistKey = key;
+
+  el.classList.remove('hidden');
+  el.classList.toggle('onb-done', allDone);
+  el.classList.toggle('onb-collapsed', Boolean(rt.checklistCollapsed));
+
+  const step1Label = state.meta.presetId === 'blank_lot'
+    ? t('onb.step1Blank', 'Click/inspect any placed structure')
+    : t('onb.step1', 'Click/inspect starter Turret #1 or Smelter');
+  const steps = [
+    step1Label,
+    t('onb.step2', 'Click the FLOW overlay [FLW]'),
+    t('onb.step3', 'Click the DEBRIS overlay [WST]'),
+    t('onb.step4', 'Toggle PLAN [P] or PAUSE [Space] and queue/place 1 item'),
+    t('onb.step5', 'Dispatch Wave 1 via SEND (or let Wave 1 start)')
+  ];
+
+  const titleText = allDone
+    ? t('onb.doneTitle', 'HANDOVER COMPLETE (5/5)')
+    : t('onb.title', 'FIRST SHIFT ({done}/5)', { done: doneCount });
+  const collapseIcon = rt.checklistCollapsed ? '▸' : '▾';
+  const collapseTitle = rt.checklistCollapsed ? t('onb.expand', 'Expand checklist') : t('onb.collapse', 'Collapse checklist');
+
+  el.innerHTML = `
+    <div class="onb-head">
+      <div class="onb-title-wrap">
+        <span class="onb-code">${esc(t('onb.code', 'WALKTHROUGH · FIRST SHIFT'))}</span>
+        <span class="onb-title">${esc(titleText)}</span>
+      </div>
+      <div class="onb-head-btns">
+        <button type="button" class="ctrl-btn xs" id="btn-onb-collapse" title="${esc(collapseTitle)}">${collapseIcon}</button>
+        <button type="button" class="ctrl-btn xs" id="btn-onb-dismiss" title="${esc(allDone ? t('onb.close', 'CLOSE') : t('onb.skip', 'SKIP'))}">×</button>
+      </div>
+    </div>
+    ${rt.checklistCollapsed ? '' : allDone
+      ? `<div class="onb-done-msg">${esc(t('onb.doneMsg', 'All systems checked. Replay anytime from Field Manual [H].'))}</div>`
+      : `
+        <ul class="onb-list">
+          ${steps.map((label, idx) => {
+            const isDone = Boolean(rt.stepDone[idx]);
+            const isActive = idx === activeIdx;
+            const mark = isDone ? '✓' : isActive ? '▸' : '○';
+            return `<li class="onb-step ${isDone ? 'done' : isActive ? 'active' : ''}">
+              <span class="onb-check">${mark}</span>
+              <span class="onb-step-txt">${esc(label)}</span>
+            </li>`;
+          }).join('')}
+        </ul>
+        <div class="onb-foot">
+          <span class="onb-progress">${doneCount}/5</span>
+          <button type="button" class="ctrl-btn xs" id="btn-onb-skip">${esc(t('onb.skip', 'SKIP'))}</button>
+        </div>`}`;
+
+  el.querySelector('#btn-onb-collapse')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    toggleChecklistCollapsed();
+    lastChecklistKey = '';
+    renderOnboardingChecklist(getStateRef());
+  });
+  el.querySelector('#btn-onb-dismiss')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.dismissChecklist?.();
+  });
+  el.querySelector('#btn-onb-skip')?.addEventListener('click', () => {
+    playSfx('uiClick');
+    actionsRef.dismissChecklist?.();
+  });
+}
+
+function syncOnboardingSpotlights(state) {
+  document.querySelectorAll('.onb-spotlight').forEach((node) => node.classList.remove('onb-spotlight'));
+  const rt = getOnboardingRuntime();
+  if (!rt.checklistActive || rt.bootModalOpen) return;
+  const activeIdx = getActiveStepIndex();
+  if (activeIdx < 0) return;
+
+  if (activeIdx === 1) {
+    els.overlayButtons?.querySelector('[data-overlay="flow"]')?.classList.add('onb-spotlight');
+  } else if (activeIdx === 2) {
+    els.overlayButtons?.querySelector('[data-overlay="debris"]')?.classList.add('onb-spotlight');
+  } else if (activeIdx === 3) {
+    if (!rt.step4ModeToggled) {
+      els.btnPlan?.classList.add('onb-spotlight');
+      els.btnPause?.classList.add('onb-spotlight');
+    } else if (!rt.step4ItemPlaced) {
+      els.drawerTabs?.querySelector('[data-tab="build"]')?.classList.add('onb-spotlight');
+      if (state.meta.activeDrawerTab === 'build') {
+        els.drawerBody?.querySelector('[data-build="conveyor"]')?.classList.add('onb-spotlight');
+      }
+    }
+  } else if (activeIdx === 4) {
+    els.btnStartWave?.classList.add('onb-spotlight');
+  }
+}
+
 function renderUnlockBanner(state) {
   if (!els.unlockBanner) return;
   const brief = state.unlocks?.activeBriefing;
-  if (!brief) {
+  // Never stack Tier 0's unlock banner on launch (folded into Boot Briefing onboarding)
+  if (!brief || brief.tier === 0) {
     if (lastUnlockBannerKey !== '') {
       lastUnlockBannerKey = '';
       els.unlockBanner.classList.add('hidden');
@@ -1419,8 +1639,36 @@ function renderActiveTab(state, force) {
 
   if (tab === 'build') {
     const queue = state.planningQueue || [];
+    const showMvd = state.meta.presetId === 'blank_lot' && (state.meta.wavesCleared || 0) < 1 && (state.meta.wave || 1) <= 1;
+    let mvdHtml = '';
+    if (showMvd) {
+      const mvd = computeMinimumViableDefense(state);
+      const rows = [
+        { done: mvd.powerOk, label: t('mvd.power', 'Power source'), sub: t('mvd.powerSub', 'Diesel/Solar/Wind'), act: 'power' },
+        { done: mvd.foundationOk, label: t('mvd.foundation', 'Foundation'), sub: t('mvd.foundationSub', 'Pour Z0 pad'), act: 'found' },
+        { done: mvd.defenseOk, label: t('mvd.defense', 'Turret / ammo source'), sub: t('mvd.defenseSub', 'Turret or Press'), act: 'defense' },
+        { done: mvd.connectedOk, label: t('mvd.link', 'Connected power / belt'), sub: t('mvd.linkSub', 'Line or Conveyor'), act: 'link' }
+      ];
+      mvdHtml = `
+      <div class="panel-card mvd-card ${mvd.allDone ? 'mvd-complete' : ''}">
+        <div class="card-title">
+          <span>${esc(t('mvd.title', 'MINIMUM VIABLE DEFENSE'))}</span>
+          <span class="${mvd.allDone ? 'green' : 'amber'}">${mvd.allDone ? esc(t('mvd.ready', 'WAVE 1 READY')) : `${rows.filter((r) => r.done).length}/4`}</span>
+        </div>
+        <div class="mvd-list">
+          ${rows.map((r) => `
+            <div class="mvd-row ${r.done ? 'done' : ''}">
+              <span class="mvd-row-lbl"><span>${r.done ? '✓' : '○'}</span><span>${esc(r.label)}</span></span>
+              ${r.done
+                ? `<span class="mvd-row-sub">${esc(t('common.ok', 'OK'))}</span>`
+                : `<button type="button" class="ctrl-btn xs" data-mvd-go="${r.act}">${esc(t('mvd.go', 'ARM'))}</button>`}
+            </div>`).join('')}
+        </div>
+      </div>`;
+    }
     body.innerHTML = `
       <div class="tab-manual-intro">${esc(tManualIntro('build', TAB_MANUAL_INTRO.build))}</div>
+      ${mvdHtml}
       <div class="panel-card">
         <div class="card-title"><span>${t('build.toolMode', 'TOOL MODE')}</span><span class="dim">${esc(t('build.rot', 'ROT: {dir} [R]', { dir: getDirName(state.meta.buildRotation) }))}</span></div>
         <div class="btn-row">
@@ -1474,6 +1722,25 @@ function renderActiveTab(state, force) {
     body.querySelector('#btn-rot-build')?.addEventListener('click', () => { actionsRef.rotateBuild(); renderActiveTab(state, true); });
     body.querySelector('#btn-exec-plan')?.addEventListener('click', () => { actionsRef.executeQueue(); renderActiveTab(state, true); });
     body.querySelector('#btn-clear-plan')?.addEventListener('click', () => { state.planningQueue = []; renderActiveTab(state, true); });
+    body.querySelectorAll('[data-mvd-go]').forEach((el) => el.addEventListener('click', () => {
+      playSfx('uiClick');
+      const act = el.dataset.mvdGo;
+      if (act === 'power') {
+        state.meta.activeTool = 'build';
+        state.meta.selectedBuildType = 'diesel_gen';
+      } else if (act === 'found') {
+        state.meta.activeTool = 'foundation';
+        state.meta.selectedFoundation = 'cured_concrete';
+      } else if (act === 'defense') {
+        state.meta.activeTool = 'build';
+        state.meta.selectedBuildType = 'ammo_press';
+      } else if (act === 'link') {
+        state.meta.activeTool = 'build';
+        state.meta.selectedBuildType = 'power_line';
+      }
+      syncHud(state);
+      renderActiveTab(state, true);
+    }));
     return;
   }
 

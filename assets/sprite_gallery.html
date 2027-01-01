@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Overcomplicated TD — Procedural Asset Sprite Sheet</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    h1 { margin: 0 0 4px; font-size: 18px; color: #facc15; letter-spacing: 0.08em; }
+    p { margin: 0 0 14px; font-size: 12px; color: #94a3b8; }
+    canvas {
+      display: block;
+      width: 100%;
+      max-width: 1360px;
+      background: #17202e;
+      border: 1px solid #334155;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>OVERCOMPLICATED TD — ALL PROCEDURAL ENTITY ASSETS</h1>
+  <p>Pure HTML5 Canvas 2D · Zero external images · Zero ctx.shadowBlur · Live animated contact sheet</p>
+  <canvas id="sheet" width="1360" height="1480"></canvas>
+  <script type="module">
+    import { AMMO_TYPES, BUILDINGS, ENEMY_ARCHETYPES, NEUTRAL_ENTITIES, STAFF_ROLES, TOWER_PARTS } from '../src/config/data.js';
+    import { initSprites } from '../src/render/sprites.js';
+    import { drawBuildingSprite, drawModularTowerSprite } from '../src/render/entitySprites.js';
+    import {
+      drawBeltItemSprite,
+      drawDroneSprite,
+      drawEnemySprite,
+      drawNeutralSprite,
+      drawProjectileSprite,
+      drawStaffSprite,
+      drawTileWasteProps
+    } from '../src/render/unitSprites.js';
+
+    const canvas = document.getElementById('sheet');
+    const ctx = canvas.getContext('2d');
+    const sprites = initSprites();
+    const preset = { additiveGlows: true, mirage: true };
+    const fakeState = { meta: {}, unlocks: {} };
+    const isUnlocked = () => true;
+
+    function sectionHeader(text, y) {
+      ctx.fillStyle = '#0b1220';
+      ctx.fillRect(0, y, canvas.width, 26);
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, 14, y + 17);
+      ctx.strokeStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(0, y + 26);
+      ctx.lineTo(canvas.width, y + 26);
+      ctx.stroke();
+    }
+
+    function cell(x, y, w, h, label) {
+      ctx.fillStyle = 'rgba(15,23,42,0.52)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(71,85,105,0.45)';
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x + w * 0.5, y + h - 7);
+    }
+
+    function render(t) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. Buildings (20 infrastructure types)
+      sectionHeader('1. INFRASTRUCTURE BUILDINGS (20)', 0);
+      const blds = Object.values(BUILDINGS).filter((b) => b.id !== 'basic_turret');
+      blds.forEach((b, i) => {
+        const col = i % 10;
+        const row = Math.floor(i / 10);
+        const x = 10 + col * 134;
+        const y = 34 + row * 104;
+        cell(x, y, 128, 96, b.id);
+        drawBuildingSprite(ctx, sprites, fakeState, {
+          type: b.id, x: 0, y: 0, rotation: 0, active: true, voltage: 1,
+          powerPhase: ['A', 'B', 'C'][i % 3], tempC: 300, meta: { fuelCount: 22 }
+        }, x + 64, y + 66, 1.15, t, preset, isUnlocked);
+      });
+
+      // 2. Modular Tower Chassis (10)
+      sectionHeader('2. TOWER CHASSIS (10)', 250);
+      TOWER_PARTS.chassis.forEach((c, i) => {
+        const x = 10 + i * 134;
+        const y = 284;
+        cell(x, y, 128, 102, c.id);
+        drawModularTowerSprite(ctx, sprites, fakeState, { active: true, voltage: 1 }, {
+          angleRad: -0.35 + Math.sin(t * 0.8 + i) * 0.4,
+          tempC: 45, meltTempC: 240,
+          loadout: { chassis: c.id, barrel: 'smoothbore', optics: 'iron_sight', cooling: 'passive_fin' }
+        }, x + 64, y + 70, 1.12, t, preset, null, isUnlocked);
+      });
+
+      // 3. Modular Tower Barrels (10)
+      sectionHeader('3. TOWER BARRELS (10)', 394);
+      TOWER_PARTS.barrels.forEach((b, i) => {
+        const x = 10 + i * 134;
+        const y = 428;
+        cell(x, y, 128, 96, b.id);
+        drawModularTowerSprite(ctx, sprites, fakeState, { active: true, voltage: 1 }, {
+          angleRad: -0.25,
+          tempC: i === 9 ? 170 : 50, meltTempC: 240,
+          loadout: { chassis: 'rotary_pedestal', barrel: b.id, optics: 'thermal_ir', cooling: 'glycol_loop' }
+        }, x + 64, y + 62, 1.12, t, preset, null, isUnlocked);
+      });
+
+      // 4. Optics (8) & Cooling (6)
+      sectionHeader('4. OPTICS (8) & COOLING (6)', 532);
+      TOWER_PARTS.optics.forEach((o, i) => {
+        const x = 10 + i * 95;
+        const y = 566;
+        cell(x, y, 90, 90, o.id.replace('_', ' '));
+        drawModularTowerSprite(ctx, sprites, fakeState, { active: true, voltage: 1 }, {
+          angleRad: -0.2, tempC: 40, meltTempC: 240,
+          loadout: { chassis: 'rotary_pedestal', barrel: 'smoothbore', optics: o.id, cooling: 'passive_fin' }
+        }, x + 45, y + 58, 1.0, t, preset, null, isUnlocked);
+      });
+      TOWER_PARTS.cooling.forEach((cl, i) => {
+        const x = 780 + i * 95;
+        const y = 566;
+        cell(x, y, 90, 90, cl.id.replace('_', ' '));
+        drawModularTowerSprite(ctx, sprites, fakeState, { active: true, voltage: 1 }, {
+          angleRad: -0.2, tempC: 40, meltTempC: 240,
+          loadout: { chassis: 'rotary_pedestal', barrel: 'smoothbore', optics: 'iron_sight', cooling: cl.id }
+        }, x + 45, y + 58, 1.0, t, preset, null, isUnlocked);
+      });
+
+      // 5. Enemies (6) + Legal Enforcer + Adaptation Gears
+      sectionHeader('5. ENEMIES (6) + LEGAL ENFORCER + ADAPTATION OVERLAYS', 664);
+      ENEMY_ARCHETYPES.forEach((arch, i) => {
+        const x = 10 + i * 165;
+        const y = 698;
+        cell(x, y, 158, 102, arch.id);
+        drawEnemySprite(ctx, sprites, {
+          type: arch.id, z: arch.layer === 'air' ? 2 : 0, x: 0, y: 0,
+          dirX: 1, dirY: 0.2, color: arch.color, shieldFreqHz: arch.shieldFreqHz,
+          altitudeBand: arch.altitudeBand,
+          layers: { ...arch.layers }, maxLayers: { ...arch.layers },
+          adaptationGears: i % 2 === 0 ? ['faraday_cage', 'spiked_treads'] : ['acid_sealant', 'ir_chaff']
+        }, { sx: x + 79, sy: y + 58 }, arch.layer === 'air' ? { sx: x + 79, sy: y + 82 } : null, 1.35, t, preset);
+      });
+      // Legal Enforcer variant
+      {
+        const x = 10 + 6 * 165;
+        const y = 698;
+        cell(x, y, 158, 102, 'legal_enforcer');
+        drawEnemySprite(ctx, sprites, {
+          type: 'armored_truck', z: 0, x: 0, y: 0, dirX: 1, dirY: 0.1, color: '#ef4444',
+          shieldFreqHz: 3200,
+          layers: { shield: 40, ceramic: 40, reactive: 30, steel: 80, coreHp: 125 },
+          maxLayers: { shield: 40, ceramic: 40, reactive: 30, steel: 80, coreHp: 125 },
+          adaptationGears: ['respirators']
+        }, { sx: x + 79, sy: y + 58 }, null, 1.35, t, preset);
+      }
+
+      // 6. Neutrals (5) + Drone (2 states)
+      sectionHeader('6. NEUTRAL ROAD TRAFFIC (5) & Z+2 LOGISTICS DRONES (2)', 808);
+      NEUTRAL_ENTITIES.forEach((n, i) => {
+        const x = 10 + i * 185;
+        const y = 842;
+        cell(x, y, 178, 96, n.id);
+        drawNeutralSprite(ctx, sprites, { ...n, damaged: i === 2 }, { sx: x + 89, sy: y + 56 }, 1.45, t);
+      });
+      [
+        { label: 'drone_active', state: 'flying', battery: 82, payload: { itemType: 'fmj' } },
+        { label: 'drone_disabled', state: 'disabled', battery: 0, payload: { itemType: 'cryo' } }
+      ].forEach((d, i) => {
+        const x = 10 + 5 * 185 + i * 205;
+        const y = 842;
+        cell(x, y, 195, 96, d.label);
+        drawDroneSprite(ctx, sprites, { ...d, rotorPhase: t * 18 }, { sx: x + 97, sy: y + 40 }, { sx: x + 97, sy: y + 74 }, 1.35, t, preset);
+      });
+
+      // 7. Belt Items (18)
+      sectionHeader('7. BELT ITEMS & AMMO CRATES (18)', 946);
+      const beltItems = ['iron_ore', 'copper_ore', 'coal', 'iron_ingot', 'copper_ingot', 'diesel_fuel', ...AMMO_TYPES.map((a) => a.id)];
+      beltItems.forEach((id, i) => {
+        const col = i % 9;
+        const row = Math.floor(i / 9);
+        const x = 10 + col * 148;
+        const y = 980 + row * 72;
+        cell(x, y, 142, 66, id);
+        drawBeltItemSprite(ctx, sprites, { itemType: id }, { sx: x + 71, sy: y + 42 }, 1.7, t);
+      });
+
+      // 8. Projectiles (12 ammo types + laser)
+      sectionHeader('8. PROJECTILES (12 AMMO STYLES + LASER)', 1134);
+      AMMO_TYPES.forEach((a, i) => {
+        const x = 10 + i * 111;
+        const y = 1168;
+        cell(x, y, 105, 68, a.id);
+        drawProjectileSprite(ctx, sprites, {
+          ammoId: a.id, damageType: a.damageType, color: a.color, vx: 10, vy: -2,
+          isLaser: a.id === 'emp'
+        }, { sx: x + 66, sy: y + 36 }, { sx: x + 22, sy: y + 42 }, 1.4, t, preset);
+      });
+
+      // 9. Mobile Staff (6) & Waste Props (4)
+      sectionHeader('9. STAFF ROLES (6) & GROUND WASTE / PROPS (4)', 1244);
+      STAFF_ROLES.forEach((sr, i) => {
+        const x = 10 + i * 120;
+        const y = 1278;
+        cell(x, y, 114, 96, sr.id);
+        drawStaffSprite(ctx, sprites, { role: sr.id, x: i, y: 0 }, { sx: x + 57, sy: y + 66 }, 1.85, t);
+      });
+      const props = [
+        { label: 'brass_casings', tile: { x: 1, casings: 8, debris: 0, coolantPuddle: 0, corpses: 0 } },
+        { label: 'rubble_debris', tile: { x: 2, casings: 0, debris: 5, coolantPuddle: 0, corpses: 0 } },
+        { label: 'coolant_puddle', tile: { x: 3, casings: 0, debris: 0, coolantPuddle: 0.9, corpses: 0 } },
+        { label: 'corpse_miasma', tile: { x: 4, casings: 0, debris: 0, coolantPuddle: 0, corpses: 2 } }
+      ];
+      props.forEach((pr, i) => {
+        const x = 760 + i * 145;
+        const y = 1278;
+        cell(x, y, 138, 96, pr.label);
+        drawTileWasteProps(ctx, sprites, pr.tile, x + 69, y + 48, 36, 18, 1.45, t, preset);
+      });
+
+      // Footer note
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('All sprites rendered live via src/render/entitySprites.js & src/render/unitSprites.js', canvas.width * 0.5, 1435);
+    }
+
+    let start = performance.now();
+    function loop(now) {
+      render((now - start) * 0.001);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

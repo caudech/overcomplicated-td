@@ -271,7 +271,7 @@ export function createWorld(presetId = 'starter_site', seed = 1337) {
         t0.debris = 2;
         t0.moisture = 0.42;
       }
-      if (onPad && x === 16 && y === 10) {
+      if (presetId === 'starter_site' && onPad && x === 16 && y === 10) {
         t0.foundation = 'cured_concrete';
         t0.cureProgress = 1;
       }

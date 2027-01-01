@@ -13,6 +13,7 @@ import {
 } from '../config/data.js';
 import { getTile, tileIndex } from '../sim/world.js';
 import { OVERLAY_GATES, isUnlocked } from '../sim/unlocks.js';
+import { getActiveStepIndex, getOnboardingRuntime } from '../sim/onboarding.js';
 import { t, td } from '../i18n/index.js';
 import {
   MUTED_SURFACES,
@@ -20,6 +21,19 @@ import {
   invalidateTerrainCache,
   syncTerrainCache
 } from './sprites.js';
+import {
+  drawBuildingSprite,
+  drawModularTowerSprite
+} from './entitySprites.js';
+import {
+  drawBeltItemSprite,
+  drawDroneSprite,
+  drawEnemySprite,
+  drawNeutralSprite,
+  drawProjectileSprite,
+  drawStaffSprite,
+  drawTileWasteProps
+} from './unitSprites.js';
 
 const GFX_STORAGE_KEY = 'overcomplicated_td_gfx_v1';
 
@@ -615,46 +629,7 @@ function drawLiveTileDetail(ctx, sprites, tile, cx, cy, hw, hh, zoom, animTime, 
       ctx.stroke();
     }
 
-    // Physical brass shell casings with subtle specular glint
-    if (tile.casings > 0) {
-      const count = Math.min(8, tile.casings);
-      for (let i = 0; i < count; i++) {
-        const ang = i * 1.9 + tile.x;
-        const rx = cx + Math.cos(ang) * hw * 0.38;
-        const ry = cy + Math.sin(ang) * hh * 0.38;
-        ctx.fillStyle = (i + Math.floor(animTime * 4)) % 5 === 0 ? '#fef08a' : '#eab308';
-        ctx.fillRect(rx - 1.5 * zoom, ry - 0.8 * zoom, 3.2 * zoom, 1.6 * zoom);
-      }
-    }
-
-    // Debris rocks
-    if (tile.debris > 0) {
-      ctx.fillStyle = '#78716c';
-      for (let i = 0; i < Math.min(5, tile.debris); i++) {
-        const rx = cx + (i % 2 === 0 ? 1 : -1) * (i + 1) * 3.1 * zoom;
-        const ry = cy + (i - 2) * 1.8 * zoom;
-        ctx.beginPath();
-        ctx.arc(rx, ry, 2.1 * zoom, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Corpse / scrap piles with contact shadow and lime miasma plume
-    if (tile.corpses > 0) {
-      drawShadowEllipse(ctx, sprites, cx + 3 * zoom, cy + 3 * zoom, 9 * zoom, 4.5 * zoom, 0.65);
-      ctx.fillStyle = '#5c4d3c';
-      ctx.beginPath();
-      ctx.ellipse(cx + 3 * zoom, cy + 2 * zoom, 6.5 * zoom, 3.6 * zoom, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'lime', cx + 3 * zoom, cy - 1 * zoom, 12 * zoom, 0.24);
-      } else {
-        ctx.fillStyle = 'rgba(132,204,22,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(cx + 3 * zoom, cy - 1 * zoom, 10 * zoom, 5.5 * zoom, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    drawTileWasteProps(ctx, sprites, tile, cx, cy, hw, hh, zoom, animTime, preset);
 
     // Dynamic gases & fires
     if (tile.gas > 0.06 || tile.flammableGas > 0.06) {
@@ -741,295 +716,11 @@ function drawStructure(ctx, sprites, state, s, tower, cx, cy, zoom, animTime, ac
   const z = zoom;
   drawShadowEllipse(ctx, sprites, cx + 4 * z, cy + 2 * z, 21 * z, 10.5 * z, 0.72);
 
-  switch (s.type) {
-    case 'hq_bunker': {
-      drawMiniBox(ctx, cx, cy, 42 * z, 21 * z, 24 * z, '#64748b', '#475569', '#2b3544');
-      drawMiniBox(ctx, cx, cy - 22 * z, 22 * z, 11 * z, 10 * z, '#38bdf8', '#0284c7', '#035782');
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1.6 * z;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 32 * z);
-      ctx.lineTo(cx, cy - 46 * z);
-      ctx.stroke();
-      const pulse = 0.45 + Math.sin(animTime * 4) * 0.4;
-      ctx.fillStyle = `rgba(74,222,128,${pulse})`;
-      ctx.beginPath();
-      ctx.arc(cx, cy - 46 * z, 3 * z, 0, Math.PI * 2);
-      ctx.fill();
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'cyan', cx, cy - 46 * z, 10 * z, 0.35 * pulse);
-      }
-      break;
-    }
-    case 'extractor': {
-      drawMiniBox(ctx, cx, cy, 32 * z, 16 * z, 14 * z, '#d97706', '#a14a08', '#6b3107');
-      const bob = s.active ? Math.abs(Math.sin(animTime * 5)) * 5 * z : 0;
-      drawMiniBox(ctx, cx, cy - 12 * z - bob, 14 * z, 7 * z, 14 * z, '#cbd5e1', '#8b9ab0', '#475569');
-      break;
-    }
-    case 'smelter': {
-      drawMiniBox(ctx, cx, cy, 34 * z, 17 * z, 18 * z, '#9a3412', '#70260d', '#3e1406');
-      const glow = 0.65 + Math.sin(animTime * 6) * 0.25;
-      ctx.fillStyle = `rgba(251,146,60,${glow})`;
-      ctx.fillRect(cx - 6 * z, cy - 10 * z, 12 * z, 7 * z);
-      if (preset.additiveGlows && s.active) {
-        drawGlow(ctx, sprites, 'orange', cx, cy - 7 * z, 14 * z, 0.38 * glow);
-      }
-      drawMiniBox(ctx, cx + 6 * z, cy - 18 * z, 9 * z, 4.5 * z, 14 * z, '#475569', '#334155', '#1e293b');
-      break;
-    }
-    case 'ammo_press': {
-      drawMiniBox(ctx, cx, cy, 32 * z, 16 * z, 13 * z, '#65a30d', '#47720c', '#2e4a0c');
-      const piston = s.active ? Math.sin(animTime * 6.5) * 3 * z : 0;
-      drawMiniBox(ctx, cx, cy - 12 * z + piston, 16 * z, 8 * z, 8 * z, '#e2e8f0', '#94a3b8', '#526072');
-      break;
-    }
-    case 'conveyor': {
-      drawMiniBox(ctx, cx, cy, 34 * z, 17 * z, 4.8 * z, '#2c3645', '#1c2430', '#11161f');
-      // Hazard-stripe side accent strips
-      if (sprites?.hazardStrip) {
-        ctx.save();
-        ctx.globalAlpha = 0.85;
-        ctx.drawImage(sprites.hazardStrip, cx - 14 * z, cy - 4 * z, 28 * z, 3.2 * z);
-        ctx.restore();
-      }
-      const powered = s.active && (s.voltage ?? 1) >= 0.4;
-      const dir = DIR_OFFSETS[s.rotation % 4];
-      const ux = (dir.dx - dir.dy) * 0.85;
-      const uy = (dir.dx + dir.dy) * 0.42;
-      const speedMul = powered ? 2.4 : 0;
-      const phase = (animTime * speedMul) % 1;
-      ctx.strokeStyle = powered ? '#facc15' : '#64748b';
-      ctx.lineWidth = Math.max(1.2, 2 * z);
-      for (let i = -1; i <= 1; i++) {
-        const shift = (i + phase - 0.5) * 7 * z;
-        const bx = cx + ux * shift;
-        const by = cy - 4.8 * z + uy * shift;
-        ctx.beginPath();
-        ctx.moveTo(bx - uy * 4 * z, by + ux * 2 * z);
-        ctx.lineTo(bx + ux * 3.5 * z, by + uy * 3.5 * z);
-        ctx.lineTo(bx + uy * 4 * z, by - ux * 2 * z);
-        ctx.stroke();
-      }
-      break;
-    }
-    case 'diesel_gen': {
-      drawMiniBox(ctx, cx, cy, 36 * z, 18 * z, 16 * z, '#ca9a08', '#9c7306', '#694b05');
-      drawMiniBox(ctx, cx - 7 * z, cy - 16 * z, 7 * z, 3.5 * z, 16 * z, '#475569', '#334155', '#1e293b');
-      if (s.active) {
-        const puffT = (animTime * 0.9) % 1;
-        ctx.fillStyle = `rgba(148,163,184,${(1 - puffT) * 0.48})`;
-        ctx.beginPath();
-        ctx.arc(cx - 7 * z + puffT * 10 * z, cy - 33 * z - puffT * 18 * z, (4 + puffT * 8) * z, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-    case 'power_line': {
-      const col = PHASE_COLORS[s.powerPhase] || '#facc15';
-      drawMiniBox(ctx, cx, cy, 6 * z, 3 * z, 22 * z, '#94a3b8', '#64748b', '#475569');
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 2 * z;
-      ctx.beginPath();
-      ctx.moveTo(cx - 10 * z, cy - 19 * z);
-      ctx.lineTo(cx + 10 * z, cy - 19 * z);
-      ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(cx - 8 * z, cy - 20 * z, 2.3 * z, 0, Math.PI * 2);
-      ctx.arc(cx + 8 * z, cy - 20 * z, 2.3 * z, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'wireless_relay': {
-      drawMiniBox(ctx, cx, cy, 18 * z, 9 * z, 8 * z, '#0891b2', '#0e7490', '#155e75');
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2 * z;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 8 * z);
-      ctx.lineTo(cx, cy - 42 * z);
-      ctx.stroke();
-      const rPhase = (animTime * 0.85) % 1;
-      ctx.strokeStyle = `rgba(34,211,238,${(1 - rPhase) * 0.6})`;
-      ctx.lineWidth = 1.4 * z;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 40 * z, (6 + rPhase * 24) * z, (3 + rPhase * 12) * z, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'cyan', cx, cy - 41 * z, 11 * z, 0.42);
-      }
-      break;
-    }
-    case 'operator_desk': {
-      drawMiniBox(ctx, cx, cy, 24 * z, 12 * z, 10 * z, '#14b8a6', '#0f766e', '#115e59');
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(cx, cy - 14 * z, 4 * z, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'basic_turret': {
-      const fx = tower ? towerFxMap.get(tower.structureId) : null;
-      const recoil = fx ? fx.recoil * z : 0;
-      const flash = fx ? fx.flash : 0;
-      const ang = tower?.angleRad ?? s.barrelAngleRad ?? 0;
-
-      // Pedestal & housing
-      drawMiniBox(ctx, cx, cy, 30 * z, 15 * z, 10 * z, '#8391a3', '#5a6676', '#394350');
-      drawMiniBox(ctx, cx, cy - 9 * z, 18 * z, 9 * z, 11 * z, '#bcc8d6', '#64748b', '#334155');
-
-      // Overheating orange barrel tint (Phase 6 gated)
-      const wearOn = isUnlocked(state, 'towerHeatWear');
-      const heatRatio = wearOn && tower ? clamp((tower.tempC - 80) / Math.max(100, (tower.meltTempC || 450) - 80), 0, 1) : 0;
-      const barrelColor = heatRatio > 0.35 ? lerpColor('#e2e8f0', '#f97316', heatRatio) : '#e2e8f0';
-
-      const dirX = Math.cos(ang);
-      const dirY = Math.sin(ang) * 0.48;
-      const baseX = cx - dirX * recoil;
-      const baseY = cy - 15 * z - dirY * recoil;
-      const bx = baseX + dirX * 22 * z;
-      const by = baseY + dirY * 22 * z;
-
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 5.2 * z;
-      ctx.beginPath();
-      ctx.moveTo(baseX, baseY);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-
-      ctx.strokeStyle = barrelColor;
-      ctx.lineWidth = 3.2 * z;
-      ctx.beginPath();
-      ctx.moveTo(baseX, baseY);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-
-      if (heatRatio > 0.55 && preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'orange', bx, by, 10 * z, 0.35 * heatRatio);
-      }
-
-      // High-tier mirage heat-tick ripples above hot barrel
-      if (heatRatio > 0.6 && preset.mirage) {
-        ctx.strokeStyle = `rgba(254,215,170,${0.25 + heatRatio * 0.28})`;
-        ctx.lineWidth = 0.9 * z;
-        for (let i = 0; i < 3; i++) {
-          const shift = Math.sin(animTime * 14 + i * 2.1) * 2.5 * z;
-          const mx = (baseX + bx) * 0.5 + (i - 1) * 4 * z;
-          const my = (baseY + by) * 0.5 - 8 * z - ((animTime * 16 + i * 4) % 9) * z;
-          ctx.beginPath();
-          ctx.moveTo(mx + shift, my);
-          ctx.lineTo(mx - shift, my - 4 * z);
-          ctx.stroke();
-        }
-      }
-
-      // Stylized 1-2 frame muzzle flash wedge + additive glow
-      if (flash > 0.01 || s.firingAnim > 0.12) {
-        const fInt = flash > 0.01 ? clamp(flash / 0.095, 0, 1) : s.firingAnim;
-        if (preset.additiveGlows) {
-          drawGlow(ctx, sprites, 'amber', bx, by, (14 + fInt * 10) * z, 0.65 * fInt);
-        }
-        ctx.fillStyle = `rgba(254,240,138,${0.85 * fInt})`;
-        ctx.beginPath();
-        ctx.moveTo(bx, by);
-        ctx.lineTo(bx + dirX * 11 * z - dirY * 5 * z, by + dirY * 11 * z + dirX * 3 * z);
-        ctx.lineTo(bx + dirX * 15 * z, by + dirY * 15 * z);
-        ctx.lineTo(bx + dirX * 11 * z + dirY * 5 * z, by + dirY * 11 * z - dirX * 3 * z);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Active / Reboot / Low-power LED (Phase 6 gated)
-      const rebootOn = isUnlocked(state, 'brownouts') && ((s.meta?.biosRebootTimer || 0) > 0 || (tower?.biosRebootTimer || 0) > 0);
-      const lowVolt = isUnlocked(state, 'brownouts') && s.voltage < 0.65;
-      const ledColor = rebootOn ? '#f43f5e' : lowVolt ? '#facc15' : '#4ade80';
-      ctx.fillStyle = ledColor;
-      ctx.beginPath();
-      ctx.arc(cx + 4 * z, cy - 20 * z, 2.2 * z, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'pipe': {
-      drawMiniBox(ctx, cx, cy, 28 * z, 14 * z, 5 * z, '#0284c7', '#0369a1', '#075985');
-      ctx.strokeStyle = isUnlocked(state, 'coolantPipes') && s.meta?.leaking ? '#f43f5e' : '#7dd3fc';
-      ctx.lineWidth = Math.max(1.2, 2.2 * z);
-      ctx.beginPath();
-      ctx.moveTo(cx - 10 * z, cy - 5 * z);
-      ctx.lineTo(cx + 10 * z, cy - 5 * z);
-      ctx.stroke();
-      break;
-    }
-    case 'fiber_cable': {
-      drawMiniBox(ctx, cx, cy, 20 * z, 10 * z, 2.5 * z, '#06b6d4', '#0891b2', '#0e7490');
-      const pulse = 0.5 + Math.sin(animTime * 8 + s.x) * 0.45;
-      ctx.fillStyle = `rgba(103,232,249,${pulse})`;
-      ctx.beginPath();
-      ctx.arc(cx, cy - 3 * z, 2 * z, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'drone_pad': {
-      drawMiniBox(ctx, cx, cy, 34 * z, 17 * z, 6 * z, '#0ea5e9', '#0284c7', '#0369a1');
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 1.4 * z;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 6 * z, 9 * z, 4.5 * z, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#fef08a';
-      ctx.font = `bold ${Math.max(8, Math.round(9 * z))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText('H', cx, cy - 3.5 * z);
-      break;
-    }
-    case 'solar_array': {
-      drawMiniBox(ctx, cx, cy, 32 * z, 16 * z, 7 * z, '#1d4ed8', '#1e40af', '#1e3a8a');
-      const dust = s.meta?.dust || 0;
-      if (dust > 0.05) {
-        ctx.fillStyle = `rgba(217,119,6,${dust * 0.55})`;
-        traceDiamond(ctx, cx, cy - 7 * z, 16 * z, 8 * z);
-        ctx.fill();
-      }
-      break;
-    }
-    case 'wind_turbine': {
-      drawMiniBox(ctx, cx, cy, 14 * z, 7 * z, 36 * z, '#cbd5e1', '#94a3b8', '#475569');
-      if (!s.meta?.bladesSheared) {
-        const ang = s.meta?.braked ? 0.3 : animTime * 3.8;
-        ctx.strokeStyle = '#f8fafc';
-        ctx.lineWidth = 2.4 * z;
-        for (let i = 0; i < 3; i++) {
-          const a = ang + (i * Math.PI * 2) / 3;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - 35 * z);
-          ctx.lineTo(cx + Math.cos(a) * 16 * z, cy - 35 * z + Math.sin(a) * 16 * z);
-          ctx.stroke();
-        }
-      } else {
-        ctx.fillStyle = '#f43f5e';
-        ctx.beginPath();
-        ctx.arc(cx, cy - 35 * z, 3.5 * z, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-    case 'nuclear_reactor': {
-      drawMiniBox(ctx, cx, cy, 42 * z, 21 * z, 26 * z, '#5a8f0c', '#41690a', '#2d4908');
-      drawMiniBox(ctx, cx, cy - 26 * z, 26 * z, 13 * z, 14 * z, '#94a3b8', '#64748b', '#334155');
-      const hot = isUnlocked(state, 'nuclearReactor') && s.tempC > 750;
-      const glow = hot ? 0.65 + Math.sin(animTime * 10) * 0.35 : 0.45;
-      ctx.fillStyle = hot ? `rgba(244,63,94,${glow})` : `rgba(163,230,53,${glow})`;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 40 * z, 10 * z, 5 * z, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, hot ? 'crimson' : 'lime', cx, cy - 40 * z, 24 * z, hot ? 0.6 * glow : 0.32);
-      }
-      break;
-    }
-    default: {
-      drawMiniBox(ctx, cx, cy, 26 * z, 13 * z, 14 * z, '#64748b', '#475569', '#334155');
-      break;
-    }
+  if (s.type === 'basic_turret') {
+    const fx = tower ? towerFxMap.get(tower.structureId) : null;
+    drawModularTowerSprite(ctx, sprites, state, s, tower, cx, cy, z, animTime, preset, fx, isUnlocked);
+  } else if (!drawBuildingSprite(ctx, sprites, state, s, cx, cy, z, animTime, preset, isUnlocked)) {
+    drawMiniBox(ctx, cx, cy, 26 * z, 13 * z, 14 * z, '#64748b', '#475569', '#334155');
   }
 
   // Strictly Phase 6 gated corner status beacons & fault badges
@@ -1111,10 +802,170 @@ function drawSpawnPortal(ctx, sprites, spawn, world, camera, width, height, anim
   ctx.lineWidth = Math.max(1.5, 2.4 * camera.zoom);
   traceDiamond(ctx, p.sx, p.sy, hw, hh);
   ctx.stroke();
-  ctx.fillStyle = '#fda4af';
-  ctx.font = `bold ${Math.max(9, Math.round(10 * camera.zoom))}px monospace`;
+  const rt = getOnboardingRuntime();
+  if (rt.bootModalOpen || (rt.wave1FadeAlpha ?? 0) <= 0.25) {
+    ctx.fillStyle = '#fda4af';
+    ctx.font = `bold ${Math.max(9, Math.round(10 * camera.zoom))}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(t('rnd.spawn', 'SPAWN'), p.sx, p.sy - 12 * camera.zoom);
+  }
+}
+
+function drawOnboardingPill(ctx, text, cx, cy, borderColor, textColor, alpha, viewW = 0, viewH = 0) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = 'bold 9.5px "Cascadia Mono", Consolas, monospace';
+  const tw = ctx.measureText(text).width;
+  const px = 6;
+  const h = 17;
+  const w = tw + px * 2;
+  const clampedCx = viewW > 0 ? clamp(cx, w * 0.5 + 8, viewW - w * 0.5 - 8) : cx;
+  const clampedCy = viewH > 0 ? clamp(cy, h * 0.5 + 36, viewH - h * 0.5 - 32) : cy;
+  const x = clampedCx - w * 0.5;
+  const y = clampedCy - h * 0.5;
+  ctx.fillStyle = 'rgba(7,10,15,0.88)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = textColor;
   ctx.textAlign = 'center';
-  ctx.fillText(t('rnd.spawn', 'SPAWN'), p.sx, p.sy - 12 * camera.zoom);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, clampedCx, clampedCy + 0.5);
+  ctx.restore();
+}
+
+function drawOnboardingPulseRing(ctx, sx, sy, zoom, animTime, color = '#facc15') {
+  const wave = (animTime * 1.4) % 1;
+  const scale = 0.85 + wave * 0.55;
+  const hw = ISO_TILE_W * 0.5 * zoom * scale;
+  const hh = ISO_TILE_H * 0.5 * zoom * scale;
+  ctx.save();
+  ctx.globalAlpha = (1 - wave) * 0.9;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
+  traceDiamond(ctx, sx, sy, hw, hh);
+  ctx.stroke();
+  ctx.globalAlpha = 0.92;
+  ctx.lineWidth = Math.max(1.4, 2 * zoom);
+  traceDiamond(ctx, sx, sy, ISO_TILE_W * 0.48 * zoom, ISO_TILE_H * 0.48 * zoom);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOnboardingCallouts(ctx, state, width, height, xray, animTime) {
+  const rt = getOnboardingRuntime();
+  if (rt.bootModalOpen) return;
+
+  const { world, camera, hq, structures } = state;
+  const fadeAlpha = clamp(rt.wave1FadeAlpha ?? 0, 0, 1);
+  const activeStep = getActiveStepIndex();
+  const z = camera.zoom;
+
+  // 1) Active walkthrough step pulsing tile ring (even if player replayed after Wave 1)
+  if (activeStep === 0) {
+    const turret = structures.find((s) => s.type === 'basic_turret');
+    const smelter = structures.find((s) => s.type === 'smelter');
+    const targets = [];
+    if (turret) targets.push({ x: turret.x, y: turret.y, z: turret.z });
+    if (smelter) targets.push({ x: smelter.x, y: smelter.y, z: smelter.z });
+    if (targets.length === 0) targets.push({ x: hq.x, y: hq.y, z: 0 });
+    for (const tg of targets) {
+      const tile = getTile(world, tg.x, tg.y, 0);
+      if (!tile) continue;
+      const p = worldToScreen(tg.x, tg.y, tg.z, tile.elevation, camera, width, height, xray);
+      drawOnboardingPulseRing(ctx, p.sx, p.sy, z, animTime, '#facc15');
+    }
+  } else if (activeStep === 3 && rt.step4ModeToggled && !rt.step4ItemPlaced) {
+    const tx = state.meta.presetId === 'starter_site' ? 14 : 18;
+    const ty = state.meta.presetId === 'starter_site' ? 10 : 17;
+    const tile = getTile(world, tx, ty, 0);
+    if (tile) {
+      const p = worldToScreen(tx, ty, 0, tile.elevation, camera, width, height, xray);
+      drawOnboardingPulseRing(ctx, p.sx, p.sy, z, animTime, '#22d3ee');
+    }
+  } else if (activeStep === 4) {
+    for (const sp of hq.spawns || []) {
+      const tile = getTile(world, sp.x, sp.y, 0);
+      if (!tile) continue;
+      const p = worldToScreen(sp.x, sp.y, 0, tile.elevation, camera, width, height, xray);
+      drawOnboardingPulseRing(ctx, p.sx, p.sy, z, animTime, '#f43f5e');
+    }
+  }
+
+  // Temporary world callouts fade smoothly after Wave 1
+  if (fadeAlpha <= 0.02) return;
+
+  // 2) "SPAWN →" directional arrow toward HQ near each spawn portal
+  const hqTile = getTile(world, hq.x, hq.y, 0);
+  const hqPos = worldToScreen(hq.x, hq.y, 0, hqTile ? hqTile.elevation : 0, camera, width, height, xray);
+  for (const sp of hq.spawns || []) {
+    const spTile = getTile(world, sp.x, sp.y, 0);
+    if (!spTile) continue;
+    const p = worldToScreen(sp.x, sp.y, 0, spTile.elevation, camera, width, height, xray);
+    const dx = hqPos.sx - p.sx;
+    const dy = hqPos.sy - p.sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len;
+    const ny = dy / len;
+    const bob = Math.sin(animTime * 4) * 3;
+    const startX = p.sx + nx * (22 * z);
+    const startY = p.sy + ny * (22 * z);
+    const endX = p.sx + nx * (62 * z + bob);
+    const endY = p.sy + ny * (62 * z + bob);
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha * 0.92;
+    ctx.strokeStyle = '#fda4af';
+    ctx.lineWidth = Math.max(1.8, 2.2 * z);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(endX, endY);
+    ctx.lineTo(endX - nx * 8 - ny * 5, endY - ny * 8 + nx * 5);
+    ctx.lineTo(endX - nx * 8 + ny * 5, endY - ny * 8 - nx * 5);
+    ctx.closePath();
+    ctx.fillStyle = '#fda4af';
+    ctx.fill();
+    ctx.restore();
+
+    drawOnboardingPill(
+      ctx,
+      t('rnd.spawnArrow', 'SPAWN →'),
+      startX + nx * 16,
+      startY + ny * 16 - 16,
+      '#f43f5e',
+      '#fda4af',
+      fadeAlpha * 0.92,
+      width,
+      height
+    );
+  }
+
+  // 3) Starter Ore → Smelter → Ammo Press → Turret #1 chain label
+  const hasExtractor = structures.some((s) => s.type === 'extractor');
+  const smelter = structures.find((s) => s.type === 'smelter');
+  const hasPress = structures.some((s) => s.type === 'ammo_press');
+  const turret = structures.find((s) => s.type === 'basic_turret');
+  if (hasExtractor && smelter && hasPress && turret) {
+    const cx = (smelter.x + turret.x) * 0.5;
+    const cy = (smelter.y + turret.y) * 0.5;
+    const midTile = getTile(world, Math.round(cx), Math.round(cy), 0);
+    const p = worldToScreen(cx, cy, 0, midTile ? midTile.elevation : 1, camera, width, height, xray);
+    drawOnboardingPill(
+      ctx,
+      t('rnd.chainLabel', 'Ore → Smelter → Ammo Press → Turret #1'),
+      p.sx,
+      p.sy - 46 * z,
+      '#22d3ee',
+      '#e0f2fe',
+      fadeAlpha * 0.9,
+      width,
+      height
+    );
+  }
 }
 
 function drawFlowArrow(ctx, cx, cy, dx, dy, zoom) {
@@ -1310,7 +1161,7 @@ function drawParticles(ctx, state, width, height, xray) {
   ctx.restore();
 }
 
-function drawBeltItems(ctx, state, sprites, width, height, xray) {
+function drawBeltItems(ctx, state, sprites, width, height, xray, animTime = 0) {
   const items = state.logistics?.beltItems;
   if (!items || items.length === 0) return;
   const { world, camera } = state;
@@ -1323,22 +1174,13 @@ function drawBeltItems(ctx, state, sprites, width, height, xray) {
     const fy = item.y + dir.dy * offset;
     const tile = getTile(world, item.x, item.y, item.z);
     const p = worldToScreen(fx, fy, item.z, tile ? tile.elevation : 0, camera, width, height, xray);
-    if (p.sx < -20 || p.sx > width + 20 || p.sy < -20 || p.sy > height + 20) continue;
-    const col = ITEM_COLORS[item.itemType] || '#e2e8f0';
-    const r = Math.max(2.5, 4.2 * z);
-    drawShadowEllipse(ctx, sprites, p.sx, p.sy - 4 * z, r * 1.4, r * 0.7, 0.55);
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy - 7 * z, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(15,23,42,0.85)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
+    if (p.sx < -24 || p.sx > width + 24 || p.sy < -24 || p.sy > height + 24) continue;
+    drawBeltItemSprite(ctx, sprites, item, p, z, animTime);
   }
   ctx.restore();
 }
 
-function drawDrones(ctx, state, sprites, width, height, xray, preset) {
+function drawDrones(ctx, state, sprites, width, height, xray, preset, animTime = 0) {
   const drones = state.logistics?.drones;
   if (!drones || drones.length === 0) return;
   const { world, camera } = state;
@@ -1350,51 +1192,8 @@ function drawDrones(ctx, state, sprites, width, height, xray, preset) {
     const groundTile = getTile(world, gx, gy, 0);
     const pg = worldToScreen(d.x, d.y, 0, groundTile ? groundTile.elevation : 0, camera, width, height, xray);
     const pa = worldToScreen(d.x, d.y, 2, 0, camera, width, height, xray);
-    if (pa.sx < -40 || pa.sx > width + 40 || pa.sy < -40 || pa.sy > height + 40) continue;
-
-    // Offset altitude drop shadow on Z=0
-    drawShadowEllipse(ctx, sprites, pg.sx + 6 * z, pg.sy + 3 * z, 11 * z, 5.5 * z, 0.55);
-
-    // Thin vertical dashed plumb line connecting Z=+2 entity to Z=0 footprint
-    ctx.strokeStyle = 'rgba(56,189,248,0.34)';
-    ctx.lineWidth = 0.9;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(pg.sx, pg.sy);
-    ctx.lineTo(pa.sx, pa.sy);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (preset.additiveGlows && d.state !== 'disabled') {
-      drawGlow(ctx, sprites, 'cyan', pa.sx, pa.sy, 12 * z, 0.3);
-    }
-
-    ctx.fillStyle = d.state === 'disabled' ? '#f43f5e' : '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(pa.sx, pa.sy, 5.2 * z, 0, Math.PI * 2);
-    ctx.fill();
-
-    const rx = Math.cos(d.rotorPhase || 0) * 9 * z;
-    const ry = Math.sin(d.rotorPhase || 0) * 4.5 * z;
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 1.4 * z;
-    ctx.beginPath();
-    ctx.moveTo(pa.sx - rx, pa.sy - ry);
-    ctx.lineTo(pa.sx + rx, pa.sy + ry);
-    ctx.stroke();
-
-    if (d.payload) {
-      ctx.fillStyle = ITEM_COLORS[d.payload.itemType] || '#facc15';
-      ctx.beginPath();
-      ctx.arc(pa.sx, pa.sy + 5 * z, 2.6 * z, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const bw = 16 * z;
-    ctx.fillStyle = 'rgba(15,23,42,0.85)';
-    ctx.fillRect(pa.sx - bw * 0.5, pa.sy - 11 * z, bw, 3 * z);
-    ctx.fillStyle = d.battery > 40 ? '#4ade80' : d.battery > 15 ? '#facc15' : '#f43f5e';
-    ctx.fillRect(pa.sx - bw * 0.5, pa.sy - 11 * z, bw * clamp(d.battery / 100, 0, 1), 3 * z);
+    if (pa.sx < -44 || pa.sx > width + 44 || pa.sy < -44 || pa.sy > height + 44) continue;
+    drawDroneSprite(ctx, sprites, d, pa, pg, z, animTime, preset);
   }
   ctx.restore();
 }
@@ -1448,57 +1247,9 @@ function drawEnemies(ctx, state, sprites, zLayer, width, height, xray, animTime,
     const gy = clamp(Math.round(e.y), 0, GRID_SIZE - 1);
     const tile = getTile(world, gx, gy, 0);
     const p = worldToScreen(e.x, e.y, e.z, tile ? tile.elevation : 0, camera, width, height, xray);
-    if (p.sx < -40 || p.sx > width + 40 || p.sy < -40 || p.sy > height + 40) continue;
-
-    if (e.z === 2) {
-      const pg = worldToScreen(e.x, e.y, 0, tile ? tile.elevation : 0, camera, width, height, xray);
-      drawShadowEllipse(ctx, sprites, pg.sx + 5 * z, pg.sy + 3 * z, 9 * z, 4.5 * z, 0.5);
-      ctx.strokeStyle = 'rgba(244,63,94,0.32)';
-      ctx.lineWidth = 0.9;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(pg.sx, pg.sy);
-      ctx.lineTo(p.sx, p.sy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else {
-      drawShadowEllipse(ctx, sprites, p.sx + 2 * z, p.sy - 1 * z, 11 * z, 5.5 * z, 0.65);
-    }
-
-    const r = (e.type === 'heavy_tank' ? 10 : e.type === 'armored_truck' ? 8 : 6.5) * z;
-    if (e.layers.shield > 0) {
-      const pulse = 0.55 + Math.sin(animTime * 6 + e.shieldFreqHz * 0.01) * 0.35;
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'cyan', p.sx, p.sy - 6 * z, r * 2.1, 0.24 * pulse);
-      }
-      ctx.strokeStyle = `rgba(56,189,248,${pulse})`;
-      ctx.lineWidth = Math.max(1.2, 2 * z);
-      ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy - 6 * z, r * 1.45, r * 1.05, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = e.panicTimer > 0 ? '#facc15' : e.color;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy - 6 * z, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    if (e.z === 2 && e.altitudeBand) {
-      ctx.fillStyle = '#e0f2fe';
-      ctx.font = `bold ${Math.max(8, Math.round(9 * z))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText(e.altitudeBand[0].toUpperCase(), p.sx, p.sy - 17 * z);
-    }
-
-    const bw = 20 * z;
-    const hpRatio = clamp(e.layers.coreHp / Math.max(1, e.maxLayers.coreHp), 0, 1);
-    ctx.fillStyle = 'rgba(15,23,42,0.88)';
-    ctx.fillRect(p.sx - bw * 0.5, p.sy - r - 11 * z, bw, 3 * z);
-    ctx.fillStyle = hpRatio > 0.5 ? '#4ade80' : hpRatio > 0.25 ? '#facc15' : '#f43f5e';
-    ctx.fillRect(p.sx - bw * 0.5, p.sy - r - 11 * z, bw * hpRatio, 3 * z);
+    if (p.sx < -44 || p.sx > width + 44 || p.sy < -44 || p.sy > height + 44) continue;
+    const pg = e.z === 2 ? worldToScreen(e.x, e.y, 0, tile ? tile.elevation : 0, camera, width, height, xray) : null;
+    drawEnemySprite(ctx, sprites, e, p, pg, z, animTime, preset);
   }
   ctx.restore();
 }
@@ -1514,19 +1265,13 @@ function drawNeutrals(ctx, state, sprites, width, height, xray, animTime) {
     const gy = clamp(Math.round(n.y), 0, GRID_SIZE - 1);
     const tile = getTile(world, gx, gy, 0);
     const p = worldToScreen(n.x, n.y, 0, tile ? tile.elevation : 0, camera, width, height, xray);
-    if (p.sx < -40 || p.sx > width + 40 || p.sy < -40 || p.sy > height + 40) continue;
-    drawShadowEllipse(ctx, sprites, p.sx + 2 * z, p.sy + 1 * z, 12 * z, 6 * z, 0.65);
-    drawMiniBox(ctx, p.sx, p.sy, 18 * z, 9 * z, 8 * z, n.color, '#475569', '#334155');
-    const blink = Math.sin(animTime * 8 + n.x) > 0;
-    ctx.fillStyle = n.damaged ? '#f43f5e' : (blink ? '#f8fafc' : n.color);
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy - 11 * z, 2.5 * z, 0, Math.PI * 2);
-    ctx.fill();
+    if (p.sx < -44 || p.sx > width + 44 || p.sy < -44 || p.sy > height + 44) continue;
+    drawNeutralSprite(ctx, sprites, n, p, z, animTime);
   }
   ctx.restore();
 }
 
-function drawProjectiles(ctx, state, sprites, width, height, xray, preset) {
+function drawProjectiles(ctx, state, sprites, width, height, xray, preset, animTime = 0) {
   const projs = state.enemies?.projectiles;
   if (!projs || projs.length === 0) return;
   const { world, camera } = state;
@@ -1540,42 +1285,10 @@ function drawProjectiles(ctx, state, sprites, width, height, xray, preset) {
       const psOut = ps.sx < -pad || ps.sx > width + pad || ps.sy < -pad || ps.sy > height + pad;
       const p0Out = p0.sx < -pad || p0.sx > width + pad || p0.sy < -pad || p0.sy > height + pad;
       if (psOut && p0Out) continue;
-      ctx.strokeStyle = pr.color;
-      ctx.lineWidth = Math.max(1.5, 2.4 * z);
-      ctx.beginPath();
-      ctx.moveTo(p0.sx, p0.sy);
-      ctx.lineTo(ps.sx, ps.sy);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-      ctx.lineWidth = Math.max(0.8, 1.0 * z);
-      ctx.stroke();
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'cyan', ps.sx, ps.sy, 11 * z, 0.45);
-      }
+      drawProjectileSprite(ctx, sprites, pr, ps, p0, z, animTime, preset);
     } else {
       if (ps.sx < -pad || ps.sx > width + pad || ps.sy < -pad || ps.sy > height + pad) continue;
-      // Velocity-aligned tracer ribbon
-      const tailX = ps.sx - pr.vx * 1.15 * z;
-      const tailY = ps.sy - 6 * z - pr.vy * 0.55 * z;
-      ctx.strokeStyle = pr.color;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = Math.max(1.2, 2.2 * z);
-      ctx.beginPath();
-      ctx.moveTo(ps.sx, ps.sy - 6 * z);
-      ctx.lineTo(tailX, tailY);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      if (preset.additiveGlows) {
-        drawGlow(ctx, sprites, 'amber', ps.sx, ps.sy - 6 * z, 7.5 * z, 0.4);
-      }
-      ctx.fillStyle = pr.color;
-      ctx.beginPath();
-      ctx.arc(ps.sx, ps.sy - 6 * z, Math.max(2.2, 3.2 * z), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fefce8';
-      ctx.beginPath();
-      ctx.arc(ps.sx, ps.sy - 6 * z, Math.max(1.0, 1.4 * z), 0, Math.PI * 2);
-      ctx.fill();
+      drawProjectileSprite(ctx, sprites, pr, ps, null, z, animTime, preset);
     }
   }
   ctx.restore();
@@ -1633,7 +1346,7 @@ function drawBuildPreview(ctx, state, width, height, xray) {
   ctx.restore();
 }
 
-function drawMobileStaff(ctx, state, sprites, width, height, xray) {
+function drawMobileStaff(ctx, state, sprites, width, height, xray, animTime = 0) {
   const roster = state.staff?.roster;
   if (!roster || roster.length === 0) return;
   const { world, camera } = state;
@@ -1646,14 +1359,7 @@ function drawMobileStaff(ctx, state, sprites, width, height, xray) {
     const gy = clamp(Math.round(emp.y), 0, GRID_SIZE - 1);
     const tile = getTile(world, gx, gy, 0);
     const p = worldToScreen(emp.x, emp.y, 0, tile ? tile.elevation : 0, camera, width, height, xray);
-    drawShadowEllipse(ctx, sprites, p.sx, p.sy - 1 * z, 7 * z, 3.5 * z, 0.55);
-    ctx.fillStyle = emp.role === 'janitor' ? '#c084fc' : emp.role === 'mechanic' ? '#fb923c' : '#94a3b8';
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy - 8 * z, 4 * z, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    drawStaffSprite(ctx, sprites, emp, p, z, animTime);
   }
   ctx.restore();
 }
@@ -1980,14 +1686,14 @@ export function renderWorld(ctx, state, width, height, animTime) {
       drawEnemies(ctx, state, sprites, -1, width, height, xray, animTime, preset);
     }
     if (z === 0) {
-      drawBeltItems(ctx, state, sprites, width, height, xray);
+      drawBeltItems(ctx, state, sprites, width, height, xray, animTime);
       drawPowerLinks(ctx, state, width, height, xray);
       drawNeutrals(ctx, state, sprites, width, height, xray, animTime);
       drawEnemies(ctx, state, sprites, 0, width, height, xray, animTime, preset);
-      drawProjectiles(ctx, state, sprites, width, height, xray, preset);
+      drawProjectiles(ctx, state, sprites, width, height, xray, preset, animTime);
       drawChemistryEffects(ctx, state, sprites, width, height, xray, preset);
       drawParticles(ctx, state, width, height, xray);
-      drawMobileStaff(ctx, state, sprites, width, height, xray);
+      drawMobileStaff(ctx, state, sprites, width, height, xray, animTime);
       drawPlanningQueue(ctx, state, width, height, xray);
       drawBuildPreview(ctx, state, width, height, xray);
       for (const sp of hq.spawns) {
@@ -1995,7 +1701,7 @@ export function renderWorld(ctx, state, width, height, animTime) {
       }
     }
     if (z === 2) {
-      drawDrones(ctx, state, sprites, width, height, xray, preset);
+      drawDrones(ctx, state, sprites, width, height, xray, preset, animTime);
       drawEnemies(ctx, state, sprites, 2, width, height, xray, animTime, preset);
     }
 
@@ -2040,20 +1746,23 @@ export function renderWorld(ctx, state, width, height, animTime) {
   }
 
   if (wDef && wDef.id !== 'clear') {
+    const wxW = 168;
+    const wxX = Math.max(8, width - wxW - 8);
     ctx.save();
     ctx.fillStyle = 'rgba(11,15,20,0.84)';
     ctx.strokeStyle = wDef.color;
     ctx.lineWidth = 1;
-    ctx.fillRect(8, 38, 168, 22);
-    ctx.strokeRect(8, 38, 168, 22);
+    ctx.fillRect(wxX, 38, wxW, 22);
+    ctx.strokeRect(wxX, 38, wxW, 22);
     ctx.fillStyle = wDef.color;
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(t('rnd.wx', 'WX: {label}', { label: td('weather', wDef.id, 'label', wDef.label).toUpperCase() }), 16, 53);
+    ctx.fillText(t('rnd.wx', 'WX: {label}', { label: td('weather', wDef.id, 'label', wDef.label).toUpperCase() }), wxX + 8, 53);
     ctx.restore();
   }
 
   drawOverlayLegend(ctx, state, width, height);
+  drawOnboardingCallouts(ctx, state, width, height, xray, animTime);
 
   // Record frame draw timing & rolling FPS
   const now = performance.now();

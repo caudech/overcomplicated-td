@@ -313,7 +313,7 @@ html[lang="vi"] .overlay-btn {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 12;
+  z-index: 25;
   min-width: 196px;
   max-width: 248px;
   padding: 6px 8px;
@@ -974,3 +974,308 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .manual-log-row.sev-crit { border-left-color: var(--crimson); }
 .manual-log-row.sev-info { border-left-color: var(--cyan); }
+
+/* Boot Briefing Modal (FORM HR-001: Shift Handover) */
+.boot-backdrop { z-index: 130; background: rgba(4, 7, 13, 0.86); }
+.boot-modal-card {
+  width: min(600px, 95vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  border: 2px solid var(--cyan);
+  background: linear-gradient(180deg, #131c29 0%, #0c121b 100%);
+  gap: 10px;
+  padding: 15px 16px;
+}
+.boot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 7px;
+}
+.boot-title {
+  font-size: 17px;
+  margin-top: 2px;
+  color: var(--cyan);
+}
+.boot-lang-row {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.boot-premise {
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--text-main);
+  margin: 0;
+}
+.boot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.boot-sec-lbl {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--cyan);
+}
+.boot-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+@media (max-width: 520px) {
+  .boot-card-grid { grid-template-columns: 1fr; }
+}
+.boot-choice-card {
+  appearance: none;
+  text-align: left;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: border-color 0.12s, background 0.12s;
+}
+.boot-choice-card:hover {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.06);
+}
+.boot-choice-card.selected {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.35);
+}
+.boot-choice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.boot-choice-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.boot-choice-card.selected .boot-choice-title { color: var(--cyan); }
+.boot-choice-desc {
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+.boot-badge-rec {
+  background: rgba(74, 222, 128, 0.15);
+  border-color: var(--green);
+  color: var(--green);
+}
+.boot-badge-warn {
+  background: rgba(250, 204, 21, 0.15);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.boot-tier0-box {
+  background: rgba(7, 10, 15, 0.78);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--amber);
+  border-radius: 2px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.boot-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.boot-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Interactive 5-Step First Shift Checklist (matches .guide-toast) */
+.onboarding-card {
+  position: absolute;
+  top: 36px;
+  left: 8px;
+  width: min(268px, calc(100% - 16px));
+  background: rgba(11, 16, 24, 0.96);
+  border: 1px solid var(--cyan);
+  border-left-width: 4px;
+  border-radius: 2px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 17;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+.onboarding-card.onb-done {
+  border-color: var(--green);
+}
+.onboarding-card.onb-collapsed {
+  width: auto;
+  min-width: 196px;
+}
+.onb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.onb-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.onb-code {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+.onb-title {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+.onboarding-card.onb-done .onb-title { color: var(--green); }
+.onb-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.onb-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+.onb-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--text-dim);
+  padding: 3px 4px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+}
+.onb-step.active {
+  color: var(--text-main);
+  background: rgba(34, 211, 238, 0.08);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+.onb-step.done {
+  color: var(--green);
+  opacity: 0.78;
+}
+.onb-step.done .onb-step-txt {
+  text-decoration: line-through;
+}
+.onb-check {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  width: 12px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.onb-step.active .onb-check { color: var(--amber); }
+.onb-step.done .onb-check { color: var(--green); }
+.onb-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(38, 52, 72, 0.8);
+}
+.onb-progress {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-dim);
+}
+.onb-done-msg {
+  font-size: 9.5px;
+  color: var(--green);
+  line-height: 1.35;
+}
+
+/* Subtle Pulsing UI Spotlight Ring */
+@keyframes onbSpotlightPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.85), inset 0 0 0 1px rgba(250, 204, 21, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.25), inset 0 0 0 1px rgba(250, 204, 21, 1);
+  }
+}
+.onb-spotlight {
+  border-color: var(--amber) !important;
+  animation: onbSpotlightPulse 1.45s ease-in-out infinite !important;
+  position: relative;
+  z-index: 6;
+}
+
+/* Blank Lot Minimum Viable Defense Checklist */
+.mvd-card {
+  border-color: var(--amber);
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.08) 0%, #111924 100%);
+}
+.mvd-card.mvd-complete {
+  border-color: var(--green);
+  background: linear-gradient(180deg, rgba(74, 222, 128, 0.08) 0%, #111924 100%);
+}
+.mvd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mvd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-dim);
+  padding: 2px 4px;
+  background: rgba(7, 10, 15, 0.55);
+  border: 1px solid rgba(38, 52, 72, 0.75);
+  border-radius: 2px;
+}
+.mvd-row.done {
+  color: var(--green);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+.mvd-row-lbl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.mvd-row-sub {
+  font-size: 8px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.mvd-row.done .mvd-row-sub { color: var(--green); }

@@ -124,6 +124,21 @@ import {
   unlockAll,
   unlockTier
 } from './sim/unlocks.js';
+import {
+  dismissChecklist,
+  getOnboardingRuntime,
+  initBootOnboarding,
+  recordOnboardingInspectStructure,
+  recordOnboardingItemPlaced,
+  recordOnboardingModeToggle,
+  recordOnboardingOverlay,
+  recordOnboardingWaveStarted,
+  replayWalkthrough,
+  resetWaveCalloutFade,
+  skipToLiveCommand,
+  startGuidedShift,
+  stepOnboardingTimers
+} from './sim/onboarding.js';
 
 // Register free demo-asset grant handler for progressive unlock tiers
 registerUnlockHandlers({
@@ -339,21 +354,25 @@ function executeToolAtTile(picked) {
       phase: state.meta.selectedPhase,
       loadout: tool === 'assemble' ? { ...state.meta.assemblyLoadout } : null
     });
+    recordOnboardingItemPlaced();
     emitEvent(state, 'plan_queued', `Queued ${tool} at (${picked.x},${picked.y},Z${picked.z}).`, 'info', 'PLAN');
     return;
   }
 
   if (tool === 'foundation') {
-    placeFoundation(state, picked.x, picked.y, picked.z, state.meta.selectedFoundation);
+    const res = placeFoundation(state, picked.x, picked.y, picked.z, state.meta.selectedFoundation);
+    if (res?.ok) recordOnboardingItemPlaced();
   } else if (tool === 'build') {
-    placeStructure(state, state.meta.selectedBuildType, picked.x, picked.y, picked.z, {
+    const res = placeStructure(state, state.meta.selectedBuildType, picked.x, picked.y, picked.z, {
       rotation: state.meta.buildRotation,
       powerPhase: state.meta.selectedPhase
     });
+    if (res?.ok) recordOnboardingItemPlaced();
   } else if (tool === 'assemble') {
-    assembleTower(state, picked.x, picked.y, picked.z, state.meta.assemblyLoadout, {
+    const res = assembleTower(state, picked.x, picked.y, picked.z, state.meta.assemblyLoadout, {
       powerPhase: state.meta.selectedPhase
     });
+    if (res?.ok) recordOnboardingItemPlaced();
   } else if (tool === 'demolish') {
     const t = getTile(state.world, picked.x, picked.y, picked.z);
     if (t?.structureId) {
@@ -597,7 +616,45 @@ const actions = {
     resetAudioState();
     resetVisualFx();
     invalidateTerrainCache();
+    resetWaveCalloutFade();
     focusCameraOnTile(state.camera, presetId === 'starter_site' ? 14 : 11.5, presetId === 'starter_site' ? 12 : 11.5, 0.96);
+    syncHud(state);
+    updateHud(state);
+  },
+  startGuidedShift: () => {
+    const rt = getOnboardingRuntime();
+    if (rt.bootPresetId !== state.meta.presetId || rt.bootGameMode !== state.gameMode) {
+      actions.loadPreset(rt.bootPresetId, rt.bootGameMode);
+    }
+    startGuidedShift();
+    state.meta.paused = false;
+    if (state.meta.presetId === 'starter_site') {
+      focusCameraOnTile(state.camera, 14.2, 11.4, 1.02);
+    } else {
+      focusCameraOnTile(state.camera, 15, 14, 0.96);
+    }
+    syncHud(state);
+    updateHud(state);
+  },
+  skipToLiveCommand: () => {
+    const rt = getOnboardingRuntime();
+    if (rt.bootPresetId !== state.meta.presetId || rt.bootGameMode !== state.gameMode) {
+      actions.loadPreset(rt.bootPresetId, rt.bootGameMode);
+    }
+    skipToLiveCommand();
+    state.meta.paused = false;
+    syncHud(state);
+    updateHud(state);
+  },
+  dismissChecklist: () => {
+    dismissChecklist();
+    syncHud(state);
+  },
+  replayWalkthrough: () => {
+    replayWalkthrough(state);
+    if (state.meta.presetId === 'starter_site') {
+      focusCameraOnTile(state.camera, 14.2, 11.4, 1.02);
+    }
     syncHud(state);
     updateHud(state);
   },
@@ -622,16 +679,19 @@ const actions = {
       return;
     }
     state.meta.activeOverlay = ov;
+    recordOnboardingOverlay(ov);
     syncHud(state);
   },
   togglePause: () => {
     state.meta.paused = !state.meta.paused;
+    recordOnboardingModeToggle();
     addTelemetry(state, state.meta.paused ? 'Tactical Pause engaged.' : 'Simulation resumed.', 'info', 'SIM');
     syncHud(state);
   },
   togglePlanningMode: () => {
     state.meta.planningMode = !state.meta.planningMode;
     if (state.meta.planningMode) state.meta.paused = true;
+    recordOnboardingModeToggle();
     addTelemetry(state, state.meta.planningMode ? 'Planning Mode enabled (paused blueprints).' : 'Planning Mode closed.', 'info', 'SIM');
     syncHud(state);
   },
@@ -641,7 +701,10 @@ const actions = {
     syncHud(state);
   },
   startNextWave: () => {
-    if (!state.meta.waveActive) spawnWave(state, state.meta.wave);
+    if (!state.meta.waveActive) {
+      spawnWave(state, state.meta.wave);
+      recordOnboardingWaveStarted(state.meta.wave);
+    }
     syncHud(state);
   },
   rotateBuild: () => {
@@ -937,6 +1000,11 @@ canvas.addEventListener('pointerup', (e) => {
     const picked = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, state.meta.activeZ, state.world, state.camera, viewW, viewH);
     if (picked) {
       state.meta.selectedTile = picked;
+      const clickedTile = getTile(state.world, picked.x, picked.y, picked.z);
+      if (clickedTile?.structureId) {
+        const clickedStruct = state.structures.find((x) => x.id === clickedTile.structureId);
+        recordOnboardingInspectStructure(clickedStruct, state.meta.presetId);
+      }
       executeToolAtTile(picked);
       syncHud(state);
       updateHud(state);
@@ -1009,6 +1077,12 @@ window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keysDown.clear());
 window.addEventListener('resize', resizeCanvas);
 
+// Initialize Boot Onboarding (auto-pause fresh launch until player starts)
+const bootPaused = initBootOnboarding(state.meta.presetId, state.gameMode);
+if (bootPaused) {
+  state.meta.paused = true;
+}
+
 // Initialize UI & Start 60 Hz Loop
 initHud(() => state, actions);
 resizeCanvas();
@@ -1054,6 +1128,7 @@ function frame(nowMs) {
 
   lastAudioEventId = processAudioEvents(state, lastAudioEventId);
   processGuideEvents(state, realDt);
+  stepOnboardingTimers(state, realDt);
   stepAudio(state, realDt);
   const isPanKey = keysDown.has('w') || keysDown.has('arrowup') || keysDown.has('s') || keysDown.has('arrowdown') || keysDown.has('a') || keysDown.has('arrowleft') || keysDown.has('d') || keysDown.has('arrowright');
   renderWorld(ctx, state, viewW, viewH, animTime);

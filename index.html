@@ -127,6 +127,7 @@
           DRAWER ▸
         </button>
         <div id="unlock-banner" class="unlock-banner hidden"></div>
+        <div id="onboarding-checklist" class="onboarding-card hidden" role="region" aria-label="First Shift Checklist"></div>
         <div id="guide-toast" class="guide-toast hidden" role="status" aria-live="polite"></div>
         <div id="hover-tooltip" class="hover-tooltip hidden" aria-hidden="true"></div>
       </main>
@@ -217,6 +218,7 @@
             <div class="modal-title" id="manual-modal-title" data-i18n="manual.title">FIELD MANUAL</div>
           </div>
           <div class="manual-head-actions">
+            <button id="btn-manual-replay" class="ctrl-btn xs active" data-i18n="manual.replay">REPLAY WALKTHROUGH</button>
             <label class="unlock-toggle">
               <input type="checkbox" id="chk-manual-enabled" checked />
               <span data-i18n="manual.popups">Popups</span>
@@ -230,6 +232,80 @@
         </div>
         <div id="manual-tabs" class="manual-tabs"></div>
         <div id="manual-body" class="manual-body"></div>
+      </div>
+    </div>
+
+    <!-- Boot Briefing Modal: FORM HR-001 Shift Handover -->
+    <div id="boot-briefing-modal" class="modal-backdrop boot-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="boot-modal-title">
+      <div class="modal-card boot-modal-card">
+        <div class="boot-head">
+          <div>
+            <div class="guide-form-code" data-i18n="boot.code">FORM HR-001 · MANDATORY ONBOARDING</div>
+            <div class="modal-title boot-title" id="boot-modal-title" data-i18n="boot.title">SHIFT HANDOVER</div>
+          </div>
+          <div class="boot-lang-row">
+            <button id="btn-boot-lang-en" class="ctrl-btn xs active" type="button">EN</button>
+            <button id="btn-boot-lang-vi" class="ctrl-btn xs" type="button">VI</button>
+          </div>
+        </div>
+
+        <p class="boot-premise" data-i18n="boot.premise">Keep HQ online through 20 escalating waves of supply belts, thermal wear, 3-phase power, and EPA compliance. New systems unlock gradually — your first shift starts simple on a stable surface perimeter.</p>
+
+        <div class="boot-section">
+          <div class="boot-sec-lbl" data-i18n="boot.modeLabel">GAME MODE</div>
+          <div class="boot-card-grid">
+            <button type="button" class="boot-choice-card selected" data-boot-mode="progressive">
+              <div class="boot-choice-head">
+                <span class="boot-choice-title" data-i18n="boot.modeProgTitle">Progressive Campaign</span>
+                <span class="badge boot-badge-rec" data-i18n="boot.recommended">RECOMMENDED</span>
+              </div>
+              <div class="boot-choice-desc" data-i18n="boot.modeProgDesc">Start at Tier 0 (belts, FMJ, casings). Power grids, curing, drones, chemistry &amp; nuclear unlock wave by wave with 1-wave grace periods.</div>
+            </button>
+            <button type="button" class="boot-choice-card" data-boot-mode="full_chaos">
+              <div class="boot-choice-head">
+                <span class="boot-choice-title" data-i18n="boot.modeChaosTitle">Full Chaos</span>
+                <span class="badge boot-badge-warn" data-i18n="boot.modeChaosTag">T0–T6</span>
+              </div>
+              <div class="boot-choice-desc" data-i18n="boot.modeChaosDesc">All 7 escalation tiers, 4 Z-layers, 12 overlays, unions, EPA audits, spies &amp; nuclear fission active immediately on Wave 1.</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="boot-section">
+          <div class="boot-sec-lbl" data-i18n="boot.siteLabel">STARTING SITE</div>
+          <div class="boot-card-grid">
+            <button type="button" class="boot-choice-card selected" data-boot-site="starter_site">
+              <div class="boot-choice-head">
+                <span class="boot-choice-title" data-i18n="boot.siteStarterTitle">Pre-Wired Starter Site</span>
+                <span class="badge boot-badge-rec" data-i18n="boot.siteStarterTag">READY</span>
+              </div>
+              <div class="boot-choice-desc" data-i18n="boot.siteStarterDesc">Working Ore → Smelter → Ammo Press → Turret #1 chain, Diesel Gen, Relay &amp; Operator already wired and firing.</div>
+            </button>
+            <button type="button" class="boot-choice-card" data-boot-site="blank_lot">
+              <div class="boot-choice-head">
+                <span class="boot-choice-title" data-i18n="boot.siteBlankTitle">Blank Lot</span>
+                <span class="badge" data-i18n="boot.siteBlankTag">SANDBOX</span>
+              </div>
+              <div class="boot-choice-desc" data-i18n="boot.siteBlankDesc">Cleared pad with bonus credits, materials &amp; stamps. Includes a live Minimum Viable Defense build checklist.</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="boot-tier0-box">
+          <div class="boot-sec-lbl" data-i18n="boot.tier0Label">TIER 0 SHIFT BRIEFING</div>
+          <ul id="boot-tier0-bullets" class="unlock-banner-bullets"></ul>
+        </div>
+
+        <div class="boot-footer">
+          <label class="unlock-toggle">
+            <input type="checkbox" id="chk-boot-dont-show" />
+            <span data-i18n="boot.dontShow">Don't show on launch</span>
+          </label>
+          <div class="boot-actions">
+            <button id="btn-boot-skip" class="ctrl-btn" type="button" data-i18n="boot.skip">Skip to Live Command</button>
+            <button id="btn-boot-start" class="ctrl-btn good-active" type="button" data-i18n="boot.start">Start Guided Shift</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
